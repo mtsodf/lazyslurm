@@ -4,7 +4,8 @@ import urwid
 
 
 def item_chosen(button, elem):
-    pass
+    # Action to take when a row is selected
+    print(f"Selected element: {elem}")
 
 
 class ListFilterBox(urwid.LineBox):
@@ -14,15 +15,27 @@ class ListFilterBox(urwid.LineBox):
         for dict_ in list_dict:
             for key, value in dict_.items():
                 value_str = str(value)
-                self.columns[key] = max(len(value_str), self.columns.get(key, -1))
+                self.columns[key] = max(
+                    len(value_str), self.columns.get(key, len(key) + 1)
+                )
 
-        columns_str = " ".join(self.columns)
-        body = [urwid.Text(columns_str), urwid.Divider()]
+        # Building table header with column titles
+        columns_str = " | ".join(
+            f"{key.ljust(self.columns[key])}" for key in self.columns.keys()
+        )
+        divider = "-+-".join("-" * self.columns[key] for key in self.columns.keys())
+        divider = f"+-{divider}+"
+        columns_str = f"| {columns_str}|"
+        body = [urwid.Text(columns_str), urwid.Text(divider)]
 
+        # Creating rows for each dictionary entry
         for elem in list_dict:
-            button = urwid.Button(elem["nome"])
-            urwid.connect_signal(button, "click", item_chosen, elem)
-            body.append(urwid.AttrMap(button, None, focus_map="reversed"))
+            row = [
+                str(elem.get(col, "")).ljust(self.columns[col]) for col in self.columns
+            ]
+            row_button = urwid.Button(" | ".join(row) + "|")
+            urwid.connect_signal(row_button, "click", item_chosen, elem)
+            body.append(urwid.AttrMap(row_button, None, focus_map="reversed"))
 
         super().__init__(urwid.ListBox(urwid.SimpleFocusListWalker(body)), title=title)
 
