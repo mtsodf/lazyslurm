@@ -3,13 +3,9 @@ from collections import OrderedDict
 import urwid
 
 
-def item_chosen(button, elem):
-    # Action to take when a row is selected
-    print(f"Selected element: {elem}")
-
-
 class ListFilterBox(urwid.LineBox):
     def __init__(self, list_dict, title=""):
+        self.handlers = OrderedDict()
         self.columns = OrderedDict()
 
         for dict_ in list_dict:
@@ -34,10 +30,36 @@ class ListFilterBox(urwid.LineBox):
                 str(elem.get(col, "")).ljust(self.columns[col]) for col in self.columns
             ]
             row_button = urwid.Button(" | ".join(row) + "|")
-            urwid.connect_signal(row_button, "click", item_chosen, elem)
+            urwid.connect_signal(row_button, "click", self.show_popup, elem)
             body.append(urwid.AttrMap(row_button, None, focus_map="reversed"))
 
         super().__init__(urwid.ListBox(urwid.SimpleFocusListWalker(body)), title=title)
+
+    def show_popup(self, button, elem):
+        options = [
+            urwid.Button(key, on_press=self.handle_key_press, user_data=(key, elem))
+            for key in self.handlers.keys()
+        ]
+        popup_body = urwid.ListBox(urwid.SimpleFocusListWalker(options))
+        popup_overlay = urwid.Overlay(
+            urwid.LineBox(popup_body, title="Choose Action"),
+            self,
+            align="center",
+            width=("relative", 50),
+            valign="middle",
+            height=("relative", 50),
+        )
+        urwid.MainLoop(popup_overlay, palette=[("reversed", "standout", "")]).run()
+
+    def handle_key_press(self, button, user_data):
+        key, elem = user_data
+        print(key, elem)
+        if key in self.handlers:
+            self.handlers[key](elem)
+        raise urwid.ExitMainLoop()
+
+    def add_handler(self, key, function):
+        self.handlers[key] = function
 
 
 def main():
@@ -48,6 +70,9 @@ def main():
     list_filter = ListFilterBox(
         [{"nome": "Mateus", "idade": 35}, {"nome": "Érika"}], title="Alunos"
     )
+
+    list_filter.add_handler("e", lambda x: print(x))
+    list_filter.add_handler("d", lambda x: print(x))
     urwid.MainLoop(
         list_filter, palette=[("reversed", "standout", "")], unhandled_input=unhandled
     ).run()
