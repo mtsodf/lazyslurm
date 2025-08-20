@@ -2,12 +2,17 @@
 from collections import OrderedDict
 import urwid
 
+MAIN_LOOP = None
+
 
 class ListFilterBox(urwid.LineBox):
     def __init__(self, list_dict, title=""):
         self.handlers = OrderedDict()
         self.columns = OrderedDict()
+        body = self._construct_body(list_dict)
+        super().__init__(urwid.ListBox(urwid.SimpleFocusListWalker(body)), title=title)
 
+    def _construct_body(self, list_dict):
         for dict_ in list_dict:
             for key, value in dict_.items():
                 value_str = str(value)
@@ -30,18 +35,22 @@ class ListFilterBox(urwid.LineBox):
                 str(elem.get(col, "")).ljust(self.columns[col]) for col in self.columns
             ]
             row_button = urwid.Button(" | ".join(row) + "|")
-            urwid.connect_signal(row_button, "click", self.show_popup, elem)
+            urwid.connect_signal(row_button, "click", self.show_popup, user_args=[elem])
             body.append(urwid.AttrMap(row_button, None, focus_map="reversed"))
-
-        super().__init__(urwid.ListBox(urwid.SimpleFocusListWalker(body)), title=title)
+        return body
 
     def show_popup(self, button, elem):
         options = [
-            urwid.Button(key, on_press=self.handle_key_press, user_data=(key, elem))
+            urwid.Button(
+                f"{key}: {self.handlers[key]['description']}",
+                self.handle_key_press,
+                user_data=(key, elem),
+            )
             for key in self.handlers.keys()
         ]
+
         popup_body = urwid.ListBox(urwid.SimpleFocusListWalker(options))
-        popup_overlay = urwid.Overlay(
+        self.popup = urwid.Overlay(
             urwid.LineBox(popup_body, title="Choose Action"),
             self,
             align="center",
@@ -49,33 +58,42 @@ class ListFilterBox(urwid.LineBox):
             valign="middle",
             height=("relative", 50),
         )
-        urwid.MainLoop(popup_overlay, palette=[("reversed", "standout", "")]).run()
+
+        MAIN_LOOP.widget = self.popup
 
     def handle_key_press(self, button, user_data):
         key, elem = user_data
-        print(key, elem)
-        if key in self.handlers:
-            self.handlers[key](elem)
-        raise urwid.ExitMainLoop()
 
-    def add_handler(self, key, function):
-        self.handlers[key] = function
+        if key in self.handlers:
+            self.handlers[key]["callback"](elem)
+
+        MAIN_LOOP.widget = self
+
+    def add_handler(self, key, description, callback):
+        self.handlers[key] = {"callback": callback, "description": description}
 
 
 def main():
+    global MAIN_LOOP
+
     def unhandled(key):
         if key in ("q", "Q"):
             raise urwid.ExitMainLoop()
 
     list_filter = ListFilterBox(
-        [{"nome": "Mateus", "idade": 35}, {"nome": "Érika"}], title="Alunos"
+        [
+            {"nome": "Mateus", "idade": 35, "profissão": "Engenheiro"},
+            {"nome": "Érika", "profissão": "Médica"},
+        ],
+        title="Profissionais",
     )
 
-    list_filter.add_handler("e", lambda x: print(x))
-    list_filter.add_handler("d", lambda x: print(x))
-    urwid.MainLoop(
+    list_filter.add_handler("c", "Cancel Job", lambda x: print(x))
+    list_filter.add_handler("s", "Show Details", lambda x: print(x))
+    MAIN_LOOP = urwid.MainLoop(
         list_filter, palette=[("reversed", "standout", "")], unhandled_input=unhandled
-    ).run()
+    )
+    MAIN_LOOP.run()
 
 
 if __name__ == "__main__":
