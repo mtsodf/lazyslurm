@@ -2,11 +2,10 @@
 from collections import OrderedDict
 import urwid
 
-MAIN_LOOP = None
-
 
 class ListFilterBox(urwid.LineBox):
     def __init__(self, list_dict, title=""):
+        self.main_loop = None
         self.handlers = OrderedDict()
         self.columns = OrderedDict()
         body = self._construct_body(list_dict)
@@ -59,7 +58,7 @@ class ListFilterBox(urwid.LineBox):
             height=("relative", 50),
         )
 
-        MAIN_LOOP.widget = self.popup
+        self.main_loop.widget = self.popup
 
     def handle_key_press(self, button, user_data):
         key, elem = user_data
@@ -67,15 +66,13 @@ class ListFilterBox(urwid.LineBox):
         if key in self.handlers:
             self.handlers[key]["callback"](elem)
 
-        MAIN_LOOP.widget = self
+        self.main_loop.widget = self
 
     def add_handler(self, key, description, callback):
         self.handlers[key] = {"callback": callback, "description": description}
 
 
 def main():
-    global MAIN_LOOP
-
     def unhandled(key):
         if key in ("q", "Q"):
             raise urwid.ExitMainLoop()
@@ -90,10 +87,13 @@ def main():
 
     list_filter.add_handler("c", "Cancel Job", lambda x: print(x))
     list_filter.add_handler("s", "Show Details", lambda x: print(x))
-    MAIN_LOOP = urwid.MainLoop(
+
+    main_loop = urwid.MainLoop(
         list_filter, palette=[("reversed", "standout", "")], unhandled_input=unhandled
     )
-    MAIN_LOOP.run()
+
+    list_filter.main_loop = main_loop
+    main_loop.run()
 
 
 if __name__ == "__main__":
