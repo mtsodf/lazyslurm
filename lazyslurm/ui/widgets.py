@@ -161,9 +161,17 @@ class ListFilterBox(urwid.LineBox):
             key (str): The key pressed by the user.
 
         This method handles keypress events, allowing for selection of rows or passing
-        unhandled keypresses to the parent class.
+        unhandled keypresses to the parent class. It also supports navigation using vi keys.
         """
-        if key == " ":
+        if key in ("j", "down"):
+            return super().keypress(size, "down")
+        elif key in ("k", "up"):
+            return super().keypress(size, "up")
+        elif key in ("h", "left"):
+            return super().keypress(size, "left")
+        elif key in ("l", "right"):
+            return super().keypress(size, "right")
+        elif key == " ":
             focus_widget, focus_position = self.list_walker.get_focus()
             self.current_data = self.items[
                 focus_position - 2
