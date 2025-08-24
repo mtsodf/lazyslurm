@@ -208,10 +208,6 @@ class ListFilterBox(urwid.LineBox):
             self.selected_buttons.add(row_tuple)
             button.set_label(f"* {button.get_label()} *")  # Highlight selected button
 
-        # Update button color based on selection<LeftMouse>
-        button_state = "selected" if row_tuple in self.selected_buttons else None
-        return urwid.AttrMap(button, button_state, focus_map="reversed")
-
 
 def main():
     """
