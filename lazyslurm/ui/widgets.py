@@ -8,8 +8,14 @@ class ListFilterBox(urwid.LineBox):
         self.main_loop = None
         self.handlers = OrderedDict()
         self.columns = OrderedDict()
+        self.list_dict = list_dict
         body = self._construct_body(list_dict)
         super().__init__(urwid.ListBox(urwid.SimpleFocusListWalker(body)), title=title)
+
+    def refresh_buttons(self):
+        # Clear the body and reconstruct it with updated data
+        self.body = self._construct_body(self.list_dict)
+        self.original_widget.body = urwid.SimpleFocusListWalker(self.body)
 
     def _construct_body(self, list_dict):
         for dict_ in list_dict:
@@ -85,7 +91,17 @@ def main():
         title="Profissionais",
     )
 
-    list_filter.add_handler("c", "Cancel Job", lambda x: print(x))
+    other_values = [
+        {"nome": "Mateus", "idade": 35, "profissão": "Engenheiro"},
+        {"nome": "Érika", "profissão": "Médica"},
+        {"nome": "Beatriz", "idade": 0, "profissão": "Estudante"},
+    ]
+
+    def ref_test(x):
+        list_filter.list_dict = other_values
+        list_filter.refresh_buttons()
+
+    list_filter.add_handler("c", "Cancel Job", ref_test)
     list_filter.add_handler("s", "Show Details", lambda x: print(x))
 
     main_loop = urwid.MainLoop(
@@ -93,6 +109,7 @@ def main():
     )
 
     list_filter.main_loop = main_loop
+
     main_loop.run()
 
 
