@@ -15,36 +15,36 @@ class ListFilterBox(urwid.LineBox):
         main_loop: The urwid main loop controlling the UI rendering.
         handlers: A dictionary linking keys to their respective actions.
         columns: A dictionary defining the layout and column width of the table.
-        list_dict: The data to be displayed in the table as a list of dictionaries.
+        items: The data to be displayed in the table as a list of dictionaries.
         selected_buttons: A set tracking currently selected rows.
         current_data: The data associated with the currently focused button.
     """
 
-    def __init__(self, list_dict, title=""):
+    def __init__(self, items, title=""):
         """
         Initialize the ListFilterBox with a given list of dictionaries and an optional title.
 
         Args:
-            list_dict (list): The data to be displayed in the table, represented as a list of dictionaries.
+            items (list): The data to be displayed in the table, represented as a list of dictionaries.
             title (str): The title to display on the top of the ListFilterBox.
 
         Attributes:
             main_loop: Placeholder for the urwid main loop controlling UI rendering.
             handlers: A dictionary mapping keys to their respective actions and descriptions.
             columns: A dictionary defining the layout and column widths of the table.
-            list_dict: The data displayed in the table as a list of dictionaries.
+            items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
             current_data: The data associated with the focused button.
         """
         self.main_loop = None
         self.handlers = OrderedDict()
         self.columns = OrderedDict()
-        self.list_dict = list_dict
+        self.items = items
         self.selected_buttons = set()  # Attribute to track selected buttons
         self.current_data = (
             None  # Attribute to track the data associated with the focused button
         )
-        body = self._construct_body(list_dict)
+        body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
         super().__init__(urwid.ListBox(self.list_walker), title=title)
@@ -54,14 +54,14 @@ class ListFilterBox(urwid.LineBox):
         Refresh the buttons in the ListFilterBox.
 
         This method updates the body of the ListFilterBox with the current
-        data in `list_dict`, ensuring that any changes are reflected in the UI.
+        data in `items`, ensuring that any changes are reflected in the UI.
         """
         # Clear the body and reconstruct it with updated data
-        body = self._construct_body(self.list_dict)
+        body = self._construct_body(self.items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
         self.original_widget.body = self.list_walker
 
-    def _construct_body(self, list_dict):
+    def _construct_body(self, items):
         """
         Construct the body of the ListFilterBox.
 
@@ -70,13 +70,13 @@ class ListFilterBox(urwid.LineBox):
         the column names.
 
         Args:
-            list_dict (list): A list of dictionaries, where each dictionary represents a row
+            items (list): A list of dictionaries, where each dictionary represents a row
                              of data in the table.
 
         Returns:
             list: A list of urwid widgets representing the table header and rows.
         """
-        for dict_ in list_dict:
+        for dict_ in items:
             for key, value in dict_.items():
                 value_str = str(value)
                 self.columns[key] = max(
@@ -93,7 +93,7 @@ class ListFilterBox(urwid.LineBox):
         body = [urwid.Text(columns_str), urwid.Text(divider)]
 
         # Creating rows for each dictionary entry
-        for elem in list_dict:
+        for elem in items:
             row = [
                 str(elem.get(col, "")).ljust(self.columns[col]) for col in self.columns
             ]
@@ -165,7 +165,7 @@ class ListFilterBox(urwid.LineBox):
         """
         if key == " ":
             focus_widget, focus_position = self.list_walker.get_focus()
-            self.current_data = self.list_dict[
+            self.current_data = self.items[
                 focus_position - 2
             ]  # Adjust for header and divider
             self.toggle_selection(focus_widget.original_widget, self.current_data)
@@ -236,7 +236,7 @@ def main():
     ]
 
     def ref_test(x):
-        list_filter.list_dict = other_values
+        list_filter.items = other_values
         list_filter.refresh_buttons()
 
     list_filter.add_handler("c", "Cancel Job", ref_test)
