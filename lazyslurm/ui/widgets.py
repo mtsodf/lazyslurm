@@ -3,6 +3,28 @@ from collections import OrderedDict
 import urwid
 
 
+class HelpPopup(urwid.WidgetWrap):
+    def __init__(self, main_loop, help_content):
+        self.main_loop = main_loop
+        self.parent = main_loop.widget
+        help_text = urwid.LineBox(help_content, title="Key mapping")
+
+        main_widget = urwid.Overlay(
+            help_text,
+            self.parent,
+            align="center",
+            width=("relative", 50),
+            valign="middle",
+            height=("relative", 50),
+        )
+        super().__init__(main_widget)
+
+    def keypress(self, size, key):
+        # Close the popup and return to the previous widget on any key press
+        self.main_loop.widget = self.parent
+        return None
+
+
 class ListFilterBox(urwid.LineBox):
     """
     A reusable UI widget for curses-based applications.
@@ -49,6 +71,9 @@ class ListFilterBox(urwid.LineBox):
 
         super().__init__(urwid.ListBox(self.list_walker), title=title)
 
+    def _current_selected_count(self):
+        return len(self.selected_buttons)
+
     def refresh_buttons(self):
         """
         Refresh the buttons in the ListFilterBox.
@@ -91,18 +116,16 @@ class ListFilterBox(urwid.LineBox):
         divider = f"+-{divider}+"
         columns_str = f"| {columns_str}|"
         body = [urwid.Text(columns_str), urwid.Text(divider)]
-
         # Creating rows for each dictionary entry
         for elem in items:
             row = [
                 str(elem.get(col, "")).ljust(self.columns[col]) for col in self.columns
             ]
             row_button = urwid.Button(" | ".join(row) + "|")
-            urwid.connect_signal(row_button, "click", self.show_popup, user_args=[elem])
             body.append(urwid.AttrMap(row_button, None, focus_map="reversed"))
         return body
 
-    def show_popup(self, button, elem):
+    def _show_help(self):
         """
         Display a popup menu with available actions for the selected row.
 
@@ -115,25 +138,17 @@ class ListFilterBox(urwid.LineBox):
         performed on the selected row.
         """
         options = [
-            urwid.Button(
+            urwid.Text(
                 f"{key}: {self.handlers[key]['description']}",
-                self.handle_key_press,
-                user_data=(key, elem),
             )
             for key in self.handlers.keys()
         ]
+        # Wrap the list of Text widgets in a Pile for vertical stacking
+        help_list = urwid.Pile(options)
 
-        popup_body = urwid.ListBox(urwid.SimpleFocusListWalker(options))
-        self.popup = urwid.Overlay(
-            urwid.LineBox(popup_body, title="Choose Action"),
-            self,
-            align="center",
-            width=("relative", 50),
-            valign="middle",
-            height=("relative", 50),
-        )
+        help_popup = HelpPopup(self.main_loop, help_list)
 
-        self.main_loop.widget = self.popup
+        self.main_loop.widget = help_popup
 
     def handle_key_press(self, button, user_data):
         """
@@ -171,14 +186,43 @@ class ListFilterBox(urwid.LineBox):
             return super().keypress(size, "left")
         elif key in ("l", "right"):
             return super().keypress(size, "right")
+        elif key == "?":
+            self._show_help()
         elif key == " ":
             focus_widget, focus_position = self.list_walker.get_focus()
             self.current_data = self.items[
                 focus_position - 2
             ]  # Adjust for header and divider
             self.toggle_selection(focus_widget.original_widget, self.current_data)
+        elif key in ("a", "A"):
+            # Select all lines
+            self.select_all()
+        elif key in ("u", "U"):
+            # Unselect all lines
+            self.unselect_all()
+        elif key.lower() in self.handlers:
+            items_selected = [dict(row_tuple) for row_tuple in self.selected_buttons]
+            self.handlers[key]["callback"](items_selected)
         else:
             return super().keypress(size, key)
+
+    def select_all(self):
+        for idx, widget in enumerate(self.list_walker[2:], start=0):
+            if isinstance(widget, urwid.AttrMap):
+                button = widget.original_widget
+                row_data = self.items[idx]
+                row_tuple = tuple(row_data.items())
+                if row_tuple not in self.selected_buttons:
+                    self._select_button(True, button, row_data)
+
+    def unselect_all(self):
+        for idx, widget in enumerate(self.list_walker[2:], start=0):
+            if isinstance(widget, urwid.AttrMap):
+                button = widget.original_widget
+                row_data = self.items[idx]
+                row_tuple = tuple(row_data.items())
+                if row_tuple in self.selected_buttons:
+                    self._select_button(False, button, row_data)
 
     def add_handler(self, key, description, callback):
         """
@@ -207,14 +251,18 @@ class ListFilterBox(urwid.LineBox):
         """
         # Transforming in tuple because
         row_tuple = tuple(row_data.items())
-        if row_tuple in self.selected_buttons:
+        self._select_button(row_tuple not in self.selected_buttons, button, row_data)
+
+    def _select_button(self, select, button, row_data):
+        row_tuple = tuple(row_data.items())
+        if select:
+            self.selected_buttons.add(row_tuple)
+            button.set_label(f"* {button.get_label()} *")  # Highlight selected button
+        else:
             self.selected_buttons.remove(row_tuple)
             button.set_label(
                 button.get_label().strip("*").strip()
             )  # Reset button appearance
-        else:
-            self.selected_buttons.add(row_tuple)
-            button.set_label(f"* {button.get_label()} *")  # Highlight selected button
 
 
 def main():
@@ -247,7 +295,13 @@ def main():
         list_filter.items = other_values
         list_filter.refresh_buttons()
 
+    def export(students):
+        with open("students.txt", "w") as o:
+            for student in students:
+                o.write(f"{student}\n")
+
     list_filter.add_handler("c", "Cancel Job", ref_test)
+    list_filter.add_handler("w", "Export students to file", export)
     list_filter.add_handler("s", "Show Details", lambda x: print(x))
 
     main_loop = urwid.MainLoop(
