@@ -3,26 +3,32 @@ from collections import OrderedDict
 import urwid
 
 
-class HelpPopup(urwid.WidgetWrap):
-    def __init__(self, main_loop, help_content):
+class HelpPopup(urwid.Overlay):
+    def __init__(self, main_loop, help_content, title=""):
         self.main_loop = main_loop
         self.parent = main_loop.widget
-        help_text = urwid.LineBox(help_content, title="Key mapping")
 
-        main_widget = urwid.Overlay(
-            help_text,
+        # Adding this button to make the HelpPopup get the focus
+        help_content = urwid.Pile(
+            [help_content, urwid.Button("Press any key to close")]
+        )
+        help = urwid.LineBox(help_content, title=title)
+
+        super().__init__(
+            help,
             self.parent,
             align="center",
             width=("relative", 50),
             valign="middle",
             height=("relative", 50),
         )
-        super().__init__(main_widget)
+
+        self.main_loop.widget = self
 
     def keypress(self, size, key):
         # Close the popup and return to the previous widget on any key press
         self.main_loop.widget = self.parent
-        return None
+        return
 
 
 class ListFilterBox(urwid.LineBox):
@@ -146,9 +152,7 @@ class ListFilterBox(urwid.LineBox):
         # Wrap the list of Text widgets in a Pile for vertical stacking
         help_list = urwid.Pile(options)
 
-        help_popup = HelpPopup(self.main_loop, help_list)
-
-        self.main_loop.widget = help_popup
+        help_popup = HelpPopup(self.main_loop, help_list, title="Key Mapping")
 
     def handle_key_press(self, button, user_data):
         """
