@@ -4,7 +4,38 @@ import urwid
 
 
 class ListFilterBox(urwid.LineBox):
+    """
+    A reusable UI widget for curses-based applications.
+
+    ListFilterBox is a specialized UI component that displays
+    tabular data in a selectable list format, with features for
+    filtering, selecting, and performing actions on rows.
+
+    Attributes:
+        main_loop: The urwid main loop controlling the UI rendering.
+        handlers: A dictionary linking keys to their respective actions.
+        columns: A dictionary defining the layout and column width of the table.
+        list_dict: The data to be displayed in the table as a list of dictionaries.
+        selected_buttons: A set tracking currently selected rows.
+        current_data: The data associated with the currently focused button.
+    """
+
     def __init__(self, list_dict, title=""):
+        """
+        Initialize the ListFilterBox with a given list of dictionaries and an optional title.
+
+        Args:
+            list_dict (list): The data to be displayed in the table, represented as a list of dictionaries.
+            title (str): The title to display on the top of the ListFilterBox.
+
+        Attributes:
+            main_loop: Placeholder for the urwid main loop controlling UI rendering.
+            handlers: A dictionary mapping keys to their respective actions and descriptions.
+            columns: A dictionary defining the layout and column widths of the table.
+            list_dict: The data displayed in the table as a list of dictionaries.
+            selected_buttons: A set tracking currently selected rows.
+            current_data: The data associated with the focused button.
+        """
         self.main_loop = None
         self.handlers = OrderedDict()
         self.columns = OrderedDict()
@@ -19,12 +50,32 @@ class ListFilterBox(urwid.LineBox):
         super().__init__(urwid.ListBox(self.list_walker), title=title)
 
     def refresh_buttons(self):
+        """
+        Refresh the buttons in the ListFilterBox.
+
+        This method updates the body of the ListFilterBox with the current
+        data in `list_dict`, ensuring that any changes are reflected in the UI.
+        """
         # Clear the body and reconstruct it with updated data
         body = self._construct_body(self.list_dict)
         self.list_walker = urwid.SimpleFocusListWalker(body)
         self.original_widget.body = self.list_walker
 
     def _construct_body(self, list_dict):
+        """
+        Construct the body of the ListFilterBox.
+
+        This method creates a table structure with headers and rows based on the provided
+        list of dictionaries. Each dictionary represents a row, and its keys determine
+        the column names.
+
+        Args:
+            list_dict (list): A list of dictionaries, where each dictionary represents a row
+                             of data in the table.
+
+        Returns:
+            list: A list of urwid widgets representing the table header and rows.
+        """
         for dict_ in list_dict:
             for key, value in dict_.items():
                 value_str = str(value)
@@ -52,6 +103,17 @@ class ListFilterBox(urwid.LineBox):
         return body
 
     def show_popup(self, button, elem):
+        """
+        Display a popup menu with available actions for the selected row.
+
+        Args:
+            button (urwid.Button): The button that was clicked to trigger the popup.
+            elem (dict): The data dictionary associated with the selected row.
+
+        This method creates an overlay with buttons corresponding to the available actions
+        defined in `self.handlers`. Each button describes a specific action that can be
+        performed on the selected row.
+        """
         options = [
             urwid.Button(
                 f"{key}: {self.handlers[key]['description']}",
@@ -74,6 +136,15 @@ class ListFilterBox(urwid.LineBox):
         self.main_loop.widget = self.popup
 
     def handle_key_press(self, button, user_data):
+        """
+        Handle key press events for the action buttons.
+
+        Args:
+            button (urwid.Button): The button that was interacted with.
+            user_data (tuple): A tuple containing the key and the element data.
+
+        This method triggers the corresponding handler callback for the key pressed.
+        """
         key, elem = user_data
 
         if key in self.handlers:
@@ -82,6 +153,16 @@ class ListFilterBox(urwid.LineBox):
         self.main_loop.widget = self
 
     def keypress(self, size, key):
+        """
+        Process user key inputs.
+
+        Args:
+            size (tuple): The available screen size for rendering.
+            key (str): The key pressed by the user.
+
+        This method handles keypress events, allowing for selection of rows or passing
+        unhandled keypresses to the parent class.
+        """
         if key == " ":
             focus_widget, focus_position = self.list_walker.get_focus()
             self.current_data = self.list_dict[
@@ -92,9 +173,30 @@ class ListFilterBox(urwid.LineBox):
             return super().keypress(size, key)
 
     def add_handler(self, key, description, callback):
+        """
+        Add a handler for a specific key input.
+
+        Args:
+            key (str): The key associated with the action.
+            description (str): A description of the action performed by the handler.
+            callback (callable): The function to be executed when the key is pressed.
+
+        This method maps a key to its corresponding action and description, allowing
+        for interactive functionality within the ListFilterBox.
+        """
         self.handlers[key] = {"callback": callback, "description": description}
 
     def toggle_selection(self, button, row_data):
+        """
+        Toggle the selection state of a given row in the ListFilterBox.
+
+        Args:
+            button (urwid.Button): The button widget corresponding to the row.
+            row_data (dict): The data dictionary associated with the row.
+
+        This method toggles the selection state of a row, visually updating the button's
+        appearance and internally tracking the selected rows.
+        """
         # Transforming in tuple because
         row_tuple = tuple(row_data.items())
         if row_tuple in self.selected_buttons:
@@ -112,6 +214,13 @@ class ListFilterBox(urwid.LineBox):
 
 
 def main():
+    """
+    Entry point for the UI application.
+
+    This function initializes the ListFilterBox with sample data and sets up key handlers.
+    It also starts the urwid MainLoop to render the UI and handle user interactions.
+    """
+
     def unhandled(key):
         if key in ("q", "Q"):
             raise urwid.ExitMainLoop()
