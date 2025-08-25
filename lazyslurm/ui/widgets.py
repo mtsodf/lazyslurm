@@ -212,7 +212,7 @@ class ListFilterBox(urwid.LineBox):
             return super().keypress(size, "right")
         elif key == "?":
             self._show_help()
-        elif key == " ":
+        elif key == " " or key == "enter":
             focus_widget, focus_position = self.list_walker.get_focus()
             self.current_data = self.items[
                 focus_position - 2
