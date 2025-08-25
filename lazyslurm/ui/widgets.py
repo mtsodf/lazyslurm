@@ -3,7 +3,7 @@ from collections import OrderedDict
 import urwid
 
 
-class HelpPopup(urwid.Overlay):
+class Popup(urwid.Overlay):
     def __init__(self, main_loop, help_content, title=""):
         self.main_loop = main_loop
         self.parent = main_loop.widget
@@ -23,6 +23,7 @@ class HelpPopup(urwid.Overlay):
             height=("relative", 50),
         )
 
+    def popup(self):
         self.main_loop.widget = self
 
     def keypress(self, size, key):
@@ -152,7 +153,7 @@ class ListFilterBox(urwid.LineBox):
         # Wrap the list of Text widgets in a Pile for vertical stacking
         help_list = urwid.Pile(options)
 
-        help_popup = HelpPopup(self.main_loop, help_list, title="Key Mapping")
+        Popup(self.main_loop, help_list, title="Key Mapping").popup()
 
     def handle_key_press(self, button, user_data):
         """
@@ -289,28 +290,20 @@ def main():
         title="Profissionais",
     )
 
-    other_values = [
-        {"nome": "Mateus", "idade": 35, "profissão": "Engenheiro"},
-        {"nome": "Érika", "profissão": "Médica"},
-        {"nome": "Beatriz", "idade": 0, "profissão": "Estudante"},
-    ]
-
-    def ref_test(x):
-        list_filter.items = other_values
-        list_filter.refresh_buttons()
+    main_loop = urwid.MainLoop(
+        list_filter, palette=[("reversed", "standout", "")], unhandled_input=unhandled
+    )
 
     def export(students):
         with open("students.txt", "w") as o:
             for student in students:
                 o.write(f"{student}\n")
+        Popup(
+            main_loop, urwid.Text("Students Succesfully exported", align="center")
+        ).popup()
 
-    list_filter.add_handler("c", "Cancel Job", ref_test)
     list_filter.add_handler("w", "Export students to file", export)
     list_filter.add_handler("s", "Show Details", lambda x: print(x))
-
-    main_loop = urwid.MainLoop(
-        list_filter, palette=[("reversed", "standout", "")], unhandled_input=unhandled
-    )
 
     list_filter.main_loop = main_loop
 
