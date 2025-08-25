@@ -24,9 +24,19 @@ class Popup(urwid.Overlay):
         )
 
     def popup(self):
+        """
+        Show the popup overlay by setting it as the current widget in the main loop.
+        """
         self.main_loop.widget = self
 
     def keypress(self, size, key):
+        """
+        Handle keypress event to close the popup and return to the previous widget.
+
+        Args:
+            size (tuple): The available screen size for rendering.
+            key (str): The key pressed by the user.
+        """
         # Close the popup and return to the previous widget on any key press
         self.main_loop.widget = self.parent
         return
@@ -79,6 +89,12 @@ class ListFilterBox(urwid.LineBox):
         super().__init__(urwid.ListBox(self.list_walker), title=title)
 
     def _current_selected_count(self):
+        """
+        Return the number of currently selected rows/buttons.
+
+        Returns:
+            int: Number of selected rows.
+        """
         return len(self.selected_buttons)
 
     def refresh_buttons(self):
@@ -212,6 +228,9 @@ class ListFilterBox(urwid.LineBox):
             return super().keypress(size, key)
 
     def select_all(self):
+        """
+        Select all rows in the ListFilterBox.
+        """
         for idx, widget in enumerate(self.list_walker[2:], start=0):
             if isinstance(widget, urwid.AttrMap):
                 button = widget.original_widget
@@ -221,6 +240,9 @@ class ListFilterBox(urwid.LineBox):
                     self._select_button(True, button, row_data)
 
     def unselect_all(self):
+        """
+        Unselect all rows in the ListFilterBox.
+        """
         for idx, widget in enumerate(self.list_walker[2:], start=0):
             if isinstance(widget, urwid.AttrMap):
                 button = widget.original_widget
@@ -259,6 +281,14 @@ class ListFilterBox(urwid.LineBox):
         self._select_button(row_tuple not in self.selected_buttons, button, row_data)
 
     def _select_button(self, select, button, row_data):
+        """
+        Select or unselect a button representing a row and update its visual state.
+
+        Args:
+            select (bool): Whether to select or unselect the button.
+            button (urwid.Button): The button widget.
+            row_data (dict): The data dictionary associated with the row.
+        """
         row_tuple = tuple(row_data.items())
         if select:
             self.selected_buttons.add(row_tuple)
