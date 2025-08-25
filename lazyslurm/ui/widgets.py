@@ -53,7 +53,7 @@ class ListFilterBox(urwid.LineBox):
     Attributes:
         main_loop: The urwid main loop controlling the UI rendering.
         handlers: A dictionary linking keys to their respective actions.
-        columns: A dictionary defining the layout and column width of the table.
+        columns_size: A dictionary defining the layout and column width of the table.
         items: The data to be displayed in the table as a list of dictionaries.
         selected_buttons: A set tracking currently selected rows.
         current_data: The data associated with the currently focused button.
@@ -70,14 +70,14 @@ class ListFilterBox(urwid.LineBox):
         Attributes:
             main_loop: Placeholder for the urwid main loop controlling UI rendering.
             handlers: A dictionary mapping keys to their respective actions and descriptions.
-            columns: A dictionary defining the layout and column widths of the table.
+            columns_size: A dictionary defining the layout and column widths of the table.
             items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
             current_data: The data associated with the focused button.
         """
         self.main_loop = None
         self.handlers = OrderedDict()
-        self.columns = OrderedDict()
+        self.columns_size = OrderedDict()
         self.items = items
         self.selected_buttons = set()  # Attribute to track selected buttons
         self.current_data = (
@@ -127,22 +127,25 @@ class ListFilterBox(urwid.LineBox):
         for dict_ in items:
             for key, value in dict_.items():
                 value_str = str(value)
-                self.columns[key] = max(
-                    len(value_str), self.columns.get(key, len(key) + 1)
+                self.columns_size[key] = max(
+                    len(value_str), self.columns_size.get(key, len(key) + 1)
                 )
 
         # Building table header with column titles
         columns_str = " | ".join(
-            f"{key.ljust(self.columns[key])}" for key in self.columns.keys()
+            f"{key.ljust(self.columns_size[key])}" for key in self.columns_size.keys()
         )
-        divider = "-+-".join("-" * self.columns[key] for key in self.columns.keys())
+        divider = "-+-".join(
+            "-" * self.columns_size[key] for key in self.columns_size.keys()
+        )
         divider = f"+-{divider}+"
         columns_str = f"| {columns_str}|"
         body = [urwid.Text(columns_str), urwid.Text(divider)]
         # Creating rows for each dictionary entry
         for elem in items:
             row = [
-                str(elem.get(col, "")).ljust(self.columns[col]) for col in self.columns
+                str(elem.get(col, "")).ljust(self.columns_size[col])
+                for col in self.columns_size
             ]
             row_button = urwid.Button(" | ".join(row) + "|")
             body.append(urwid.AttrMap(row_button, None, focus_map="reversed"))
