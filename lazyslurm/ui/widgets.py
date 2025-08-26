@@ -1,6 +1,7 @@
 # Reusable UI widgets for curses
 from collections import OrderedDict
 import urwid
+from palettes import NORD_PALETTE
 
 
 class Popup(urwid.Overlay):
@@ -324,7 +325,9 @@ def main():
     )
 
     main_loop = urwid.MainLoop(
-        list_filter, palette=[("reversed", "standout", "")], unhandled_input=unhandled
+        urwid.AttrMap(list_filter, "background"),
+        palette=NORD_PALETTE,
+        unhandled_input=unhandled,
     )
 
     def export(students):
