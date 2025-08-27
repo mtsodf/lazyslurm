@@ -1,7 +1,9 @@
 # Reusable UI widgets for curses
 from collections import OrderedDict
+
 import urwid
-from palettes import NORD_PALETTE
+
+from .palettes import NORD_PALETTE
 
 
 class Popup(urwid.Overlay):
