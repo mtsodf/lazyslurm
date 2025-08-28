@@ -18,7 +18,6 @@ def sinfo():
     :return: A list of dictionaries, each containing information about a particular Slurm partition.
     """
     sinfo_return = local.cmd.sinfo[SINFO_FORMAT]()
-    print(sinfo_return)
     return parse_sinfo_output(sinfo_return)
 
 
@@ -31,7 +30,6 @@ def squeue(me=True):
     """
     args = "--me" if me else ""
     squeue_return = local.cmd.squeue[SQUEUE_FORMAT, args]()
-    print(squeue_return)
     return parse_squeue_output(squeue_return)
 
 
