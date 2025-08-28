@@ -233,7 +233,13 @@ class ListFilterBox(urwid.LineBox):
             self.unselect_all()
         elif key.lower() in self.handlers:
             items_selected = [dict(row_tuple) for row_tuple in self.selected_buttons]
-            self.handlers[key]["callback"](items_selected)
+            if not items_selected and len(self.items) > 0:
+                # get current focus
+                focus_widget, focus_position = self.list_walker.get_focus()
+                if focus_position >= 2:
+                    items_selected = [self.items[focus_position - 2]]
+                
+            self.handlers[key.lower()]["callback"](items_selected)
         else:
             return super().keypress(size, key)
 
