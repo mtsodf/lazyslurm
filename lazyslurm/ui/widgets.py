@@ -100,7 +100,11 @@ class ListFilterBox(urwid.LineBox):
         """
         return len(self.selected_buttons)
 
-    def refresh_buttons(self):
+    def update_data(self, new_items):
+        self.items = new_items
+        self._refresh_buttons()
+
+    def _refresh_buttons(self):
         """
         Refresh the buttons in the ListFilterBox.
 
