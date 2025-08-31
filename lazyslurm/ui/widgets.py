@@ -1,51 +1,34 @@
 # Reusable UI widgets for curses
 from collections import OrderedDict
+from datetime import datetime
 
 import urwid
 
-from .palettes import NORD_PALETTE
+from palettes import NORD_PALETTE
 
 
-class Popup(urwid.Overlay):
-    def __init__(self, main_loop, help_content, title=""):
-        self.main_loop = main_loop
-        self.parent = main_loop.widget
+def log(message):
+    with open("log.txt", "a") as o:
+        date = datetime.now().strftime("%H:%m:%S - %Y-%m-%d ")
+        o.write(f"{date}: {message}\n")
 
-        # Adding this button to make the HelpPopup get the focus
-        help_content = urwid.Pile(
-            [help_content, urwid.Button("Press any key to close")]
+
+class PopUpDialog(urwid.WidgetWrap):
+    signals = ["close"]
+
+    def __init__(self, text=""):
+        close_button = urwid.Button("Press Any Key to close.")
+        urwid.connect_signal(close_button, "click", lambda button: self._emit("close"))
+        pile = urwid.Pile(
+            [
+                urwid.Text(text),
+                close_button,
+            ]
         )
-        help = urwid.LineBox(help_content, title=title)
-
-        super().__init__(
-            help,
-            self.parent,
-            align="center",
-            width=("relative", 50),
-            valign="middle",
-            height=("relative", 50),
-        )
-
-    def popup(self):
-        """
-        Show the popup overlay by setting it as the current widget in the main loop.
-        """
-        self.main_loop.widget = self
-
-    def keypress(self, size, key):
-        """
-        Handle keypress event to close the popup and return to the previous widget.
-
-        Args:
-            size (tuple): The available screen size for rendering.
-            key (str): The key pressed by the user.
-        """
-        # Close the popup and return to the previous widget on any key press
-        self.main_loop.widget = self.parent
-        return
+        super().__init__(urwid.AttrMap(urwid.Filler(pile), "popup"))
 
 
-class ListFilterBox(urwid.LineBox):
+class ListFilterBox(urwid.PopUpLauncher):
     """
     A reusable UI widget for curses-based applications.
 
@@ -61,6 +44,13 @@ class ListFilterBox(urwid.LineBox):
         selected_buttons: A set tracking currently selected rows.
         current_data: The data associated with the currently focused button.
     """
+
+    HELP_POPUP = "HELP_POPUP"
+    MESSAGE_POPUP = "MESSAGE_POPUP"
+
+    def open_pop_up(self, **kwargs):
+        self._pop_up_params = kwargs
+        super().open_pop_up()
 
     def __init__(self, items, title=""):
         """
@@ -89,7 +79,9 @@ class ListFilterBox(urwid.LineBox):
         body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
-        super().__init__(urwid.ListBox(self.list_walker), title=title)
+        self._pop_up_params = None
+
+        super().__init__(urwid.LineBox(urwid.ListBox(self.list_walker), title=title))
 
     def _current_selected_count(self):
         """
@@ -156,30 +148,29 @@ class ListFilterBox(urwid.LineBox):
             ]
             row_button = urwid.Button(" | ".join(row) + "|")
             body.append(urwid.AttrMap(row_button, None, focus_map="reversed"))
+
         return body
 
-    def _show_help(self):
-        """
-        Display a popup menu with available actions for the selected row.
+    def create_pop_up(self):
+        pop_up_type = self._pop_up_params["pop_up_type"]
+        if pop_up_type == self.HELP_POPUP:
+            pop_up = PopUpDialog(self._help_message())
+        elif pop_up_type == self.MESSAGE_POPUP:
+            pop_up = PopUpDialog(self._pop_up_params["message"])
+        else:
+            raise NotImplementedError(f"Popup type {pop_up_type} does not exist.")
+        urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
+        return pop_up
 
-        Args:
-            button (urwid.Button): The button that was clicked to trigger the popup.
-            elem (dict): The data dictionary associated with the selected row.
+    def _help_message(self):
+        message = ""
+        for key in self.handlers:
+            description = self.handlers[key]["description"]
+            message += f"{key}: {description}\n"
+        return message
 
-        This method creates an overlay with buttons corresponding to the available actions
-        defined in `self.handlers`. Each button describes a specific action that can be
-        performed on the selected row.
-        """
-        options = [
-            urwid.Text(
-                f"{key}: {self.handlers[key]['description']}",
-            )
-            for key in self.handlers.keys()
-        ]
-        # Wrap the list of Text widgets in a Pile for vertical stacking
-        help_list = urwid.Pile(options)
-
-        Popup(self.main_loop, help_list, title="Key Mapping").popup()
+    def get_pop_up_parameters(self):
+        return {"left": 0, "top": 0, "overlay_width": 32, "overlay_height": 20}
 
     def handle_key_press(self, button, user_data):
         """
@@ -203,8 +194,8 @@ class ListFilterBox(urwid.LineBox):
         Process user key inputs.
 
         Args:
-            size (tuple): The available screen size for rendering.
-            key (str): The key pressed by the user.
+        size (tuple): The available screen size for rendering.
+        key (str): The key pressed by the user.
 
         This method handles keypress events, allowing for selection of rows or passing
         unhandled keypresses to the parent class. It also supports navigation using vi keys.
@@ -218,7 +209,7 @@ class ListFilterBox(urwid.LineBox):
         elif key in ("l", "right"):
             return super().keypress(size, "right")
         elif key == "?":
-            self._show_help()
+            self.open_pop_up(pop_up_type=self.HELP_POPUP)
         elif key == " " or key == "enter":
             focus_widget, focus_position = self.list_walker.get_focus()
             self.current_data = self.items[
@@ -238,7 +229,7 @@ class ListFilterBox(urwid.LineBox):
                 focus_widget, focus_position = self.list_walker.get_focus()
                 if focus_position >= 2:
                     items_selected = [self.items[focus_position - 2]]
-                
+
             self.handlers[key.lower()]["callback"](items_selected)
         else:
             return super().keypress(size, key)
@@ -340,15 +331,17 @@ def main():
         urwid.AttrMap(list_filter, "background"),
         palette=NORD_PALETTE,
         unhandled_input=unhandled,
+        pop_ups=True,
     )
 
     def export(students):
         with open("students.txt", "w") as o:
             for student in students:
                 o.write(f"{student}\n")
-        Popup(
-            main_loop, urwid.Text("Students Succesfully exported", align="center")
-        ).popup()
+        list_filter.open_pop_up(
+            pop_up_type=ListFilterBox.MESSAGE_POPUP,
+            message="Students written on students.txt file",
+        )
 
     list_filter.add_handler("w", "Export students to file", export)
     list_filter.add_handler("s", "Show Details", lambda x: print(x))
