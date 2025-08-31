@@ -1,4 +1,5 @@
 # Reusable UI widgets for curses
+import os
 from collections import OrderedDict
 from datetime import datetime
 
@@ -16,16 +17,18 @@ def log(message):
 class PopUpDialog(urwid.WidgetWrap):
     signals = ["close"]
 
-    def __init__(self, text=""):
+    def __init__(self, text="", title=None):
         close_button = urwid.Button("Press Any Key to close.")
         urwid.connect_signal(close_button, "click", lambda button: self._emit("close"))
+
         pile = urwid.Pile(
             [
                 urwid.Text(text),
                 close_button,
             ]
         )
-        super().__init__(urwid.AttrMap(urwid.Filler(pile), "popup"))
+        linebox = urwid.LineBox(pile, title=title)
+        super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
 
 
 class ListFilterBox(urwid.PopUpLauncher):
@@ -154,7 +157,7 @@ class ListFilterBox(urwid.PopUpLauncher):
     def create_pop_up(self):
         pop_up_type = self._pop_up_params["pop_up_type"]
         if pop_up_type == self.HELP_POPUP:
-            pop_up = PopUpDialog(self._help_message())
+            pop_up = PopUpDialog(self._help_message(), title="Help")
         elif pop_up_type == self.MESSAGE_POPUP:
             pop_up = PopUpDialog(self._pop_up_params["message"])
         else:
@@ -170,7 +173,17 @@ class ListFilterBox(urwid.PopUpLauncher):
         return message
 
     def get_pop_up_parameters(self):
-        return {"left": 0, "top": 0, "overlay_width": 32, "overlay_height": 20}
+        terminal_width, terminal_height = os.get_terminal_size()
+        overlay_width = 32
+        overlay_height = 10
+        left = (terminal_width - overlay_width) // 2
+        top = (terminal_height - overlay_height) // 2
+        return {
+            "left": left,
+            "top": top,
+            "overlay_width": overlay_width,
+            "overlay_height": overlay_height,
+        }
 
     def handle_key_press(self, button, user_data):
         """
