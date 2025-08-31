@@ -83,8 +83,10 @@ class ListFilterBox(urwid.PopUpLauncher):
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
         self._pop_up_params = None
+        self.list_box = urwid.ListBox(self.list_walker)
+        self.line_box = urwid.LineBox(self.list_box, title=title)
 
-        super().__init__(urwid.LineBox(urwid.ListBox(self.list_walker), title=title))
+        super().__init__(self.line_box)
 
     def _current_selected_count(self):
         """
@@ -109,7 +111,7 @@ class ListFilterBox(urwid.PopUpLauncher):
         # Clear the body and reconstruct it with updated data
         body = self._construct_body(self.items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
-        self.original_widget.body = self.list_walker
+        self.list_box.body = self.list_walker
 
     def _construct_body(self, items):
         """
