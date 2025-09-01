@@ -5,7 +5,7 @@ from datetime import datetime
 
 import urwid
 
-from palettes import NORD_PALETTE
+from .palettes import NORD_PALETTE
 
 
 def log(message):
