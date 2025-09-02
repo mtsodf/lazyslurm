@@ -55,7 +55,7 @@ class ListFilterBox(urwid.PopUpLauncher):
         self._pop_up_params = kwargs
         super().open_pop_up()
 
-    def __init__(self, items, title=""):
+    def __init__(self, items, title="", column_key=None):
         """
         Initialize the ListFilterBox with a given list of dictionaries and an optional title.
 
@@ -70,6 +70,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
             current_data: The data associated with the focused button.
+            column_key: An optional key used to uniquely identify rows for selection and deselection.
         """
         self.main_loop = None
         self.handlers = OrderedDict()
@@ -79,6 +80,7 @@ class ListFilterBox(urwid.PopUpLauncher):
         self.current_data = (
             None  # Attribute to track the data associated with the focused button
         )
+        self.column_key = column_key
         body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
@@ -257,8 +259,8 @@ class ListFilterBox(urwid.PopUpLauncher):
             if isinstance(widget, urwid.AttrMap):
                 button = widget.original_widget
                 row_data = self.items[idx]
-                row_tuple = tuple(row_data.items())
-                if row_tuple not in self.selected_buttons:
+                row_key = self.get_row_key(row_data)
+                if row_key not in self.selected_buttons:
                     self._select_button(True, button, row_data)
 
     def unselect_all(self):
@@ -269,8 +271,8 @@ class ListFilterBox(urwid.PopUpLauncher):
             if isinstance(widget, urwid.AttrMap):
                 button = widget.original_widget
                 row_data = self.items[idx]
-                row_tuple = tuple(row_data.items())
-                if row_tuple in self.selected_buttons:
+                row_key = self.get_row_key(row_data)
+                if row_key in self.selected_buttons:
                     self._select_button(False, button, row_data)
 
     def add_handler(self, key, description, callback):
@@ -298,9 +300,8 @@ class ListFilterBox(urwid.PopUpLauncher):
         This method toggles the selection state of a row, visually updating the button's
         appearance and internally tracking the selected rows.
         """
-        # Transforming in tuple because
-        row_tuple = tuple(row_data.items())
-        self._select_button(row_tuple not in self.selected_buttons, button, row_data)
+        row_key = self.get_row_key(row_data)
+        self._select_button(row_key not in self.selected_buttons, button, row_data)
 
     def _select_button(self, select, button, row_data):
         """
@@ -311,15 +312,34 @@ class ListFilterBox(urwid.PopUpLauncher):
             button (urwid.Button): The button widget.
             row_data (dict): The data dictionary associated with the row.
         """
-        row_tuple = tuple(row_data.items())
+        row_key = self.get_row_key(row_data)
         if select:
-            self.selected_buttons.add(row_tuple)
+            self.selected_buttons.add(row_key)
             button.set_label(f"* {button.get_label()} *")  # Highlight selected button
         else:
-            self.selected_buttons.remove(row_tuple)
+            self.selected_buttons.remove(row_key)
             button.set_label(
                 button.get_label().strip("*").strip()
             )  # Reset button appearance
+
+    def get_row_key(self, row):
+        """
+        Retrieve a unique key for a given row of data.
+
+        This method uses the `column_key` attribute to obtain a unique identifier for
+        a row. If `column_key` is not defined, it defaults to using a tuple of the
+        row's items.
+
+        Args:
+            row (dict): A dictionary representing a row of data.
+
+        Returns:
+            The unique key for the row, either by `column_key` or as a tuple of items.
+        """
+        if self.column_key is None:
+            return tuple(row.items())
+
+        return row[self.column_key]
 
 
 def main():
