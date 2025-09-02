@@ -1,5 +1,6 @@
 # Reusable UI widgets for curses
 import os
+import re
 from collections import OrderedDict
 from datetime import datetime
 
@@ -31,6 +32,94 @@ class PopUpDialog(urwid.WidgetWrap):
         super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
 
 
+class FilterPopup(urwid.WidgetWrap):
+    signals = ["apply", "cancel"]
+
+    def __init__(self, columns, current_filters=None):
+        """
+        Initialize the FilterPopup with column names and optional current filters.
+
+        Args:
+            columns (list): List of column names to create filter inputs for
+            current_filters (dict): Optional dictionary of current filter values
+        """
+        self.columns = columns
+        self.filter_inputs = {}
+        current_filters = current_filters or {}
+
+        # Create input fields for each column
+        filter_widgets = []
+        filter_widgets.append(
+            urwid.Text("Enter regex patterns for filtering (leave empty to ignore):")
+        )
+        filter_widgets.append(urwid.Divider())
+
+        for column in columns:
+            # Create label and input field for each column
+            current_value = current_filters.get(column, "")
+            input_field = urwid.Edit(f"{column}: ", current_value)
+            self.filter_inputs[column] = input_field
+            filter_widgets.append(input_field)
+
+        filter_widgets.append(urwid.Divider())
+
+        # Create buttons
+        apply_button = urwid.Button("Apply Filters")
+        cancel_button = urwid.Button("Cancel")
+        clear_button = urwid.Button("Clear All")
+
+        urwid.connect_signal(apply_button, "click", self._on_apply)
+        urwid.connect_signal(cancel_button, "click", self._on_cancel)
+        urwid.connect_signal(clear_button, "click", self._on_clear)
+
+        button_row = urwid.Columns(
+            [
+                ("weight", 1, apply_button),
+                ("weight", 1, cancel_button),
+                ("weight", 1, clear_button),
+            ]
+        )
+
+        filter_widgets.append(button_row)
+
+        # Create the main pile widget
+        pile = urwid.Pile(filter_widgets)
+        linebox = urwid.LineBox(pile, title="Filter Columns")
+
+        super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
+
+    def _on_apply(self, button):
+        """Handle apply button click"""
+        filters = {}
+        for column, input_field in self.filter_inputs.items():
+            filter_text = input_field.get_edit_text().strip()
+            if filter_text:
+                filters[column] = filter_text
+        self._emit("apply", filters)
+
+    def _on_cancel(self, button):
+        """Handle cancel button click"""
+        self._emit("cancel")
+
+    def _on_clear(self, button):
+        """Handle clear button click"""
+        for input_field in self.filter_inputs.values():
+            input_field.set_edit_text("")
+
+    def keypress(self, size, key):
+        """Handle key presses in the filter popup"""
+        if key == "enter":
+            # Apply filters when Enter is pressed
+            self._on_apply(None)
+            return None
+        elif key == "esc":
+            # Cancel when Escape is pressed
+            self._on_cancel(None)
+            return None
+        else:
+            return super().keypress(size, key)
+
+
 class ListFilterBox(urwid.PopUpLauncher):
     """
     A reusable UI widget for curses-based applications.
@@ -50,6 +139,7 @@ class ListFilterBox(urwid.PopUpLauncher):
 
     HELP_POPUP = "HELP_POPUP"
     MESSAGE_POPUP = "MESSAGE_POPUP"
+    FILTER_POPUP = "FILTER_POPUP"
 
     def open_pop_up(self, **kwargs):
         self._pop_up_params = kwargs
@@ -81,6 +171,8 @@ class ListFilterBox(urwid.PopUpLauncher):
             None  # Attribute to track the data associated with the focused button
         )
         self.column_key = column_key
+        self.original_items = items  # Keep original data for filtering
+        self.current_filters = {}  # Track current filter criteria
         body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
@@ -162,26 +254,88 @@ class ListFilterBox(urwid.PopUpLauncher):
         pop_up_type = self._pop_up_params["pop_up_type"]
         if pop_up_type == self.HELP_POPUP:
             pop_up = PopUpDialog(self._help_message(), title="Help")
+            urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
         elif pop_up_type == self.MESSAGE_POPUP:
             pop_up = PopUpDialog(self._pop_up_params["message"])
+            urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
+        elif pop_up_type == self.FILTER_POPUP:
+            # Get column names from the data
+            columns = list(self.columns_size.keys()) if self.columns_size else []
+            pop_up = FilterPopup(columns, self.current_filters)
+            urwid.connect_signal(pop_up, "apply", self._on_filter_apply)
+            urwid.connect_signal(pop_up, "cancel", lambda button: self.close_pop_up())
         else:
             raise NotImplementedError(f"Popup type {pop_up_type} does not exist.")
-        urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
         return pop_up
+
+    def _on_filter_apply(self, popup, filters):
+        """
+        Handle the application of filters from the filter popup.
+
+        Args:
+            popup: The FilterPopup instance that emitted the signal
+            filters (dict): Dictionary of column names to regex patterns
+        """
+        self.current_filters = filters
+        self.close_pop_up()
+
+        # Apply filters to the original data
+        if not filters:
+            # No filters, show all data
+            self.items = self.original_items[:]
+        else:
+            # Filter the data based on regex patterns
+            filtered_items = []
+            for item in self.original_items:
+                match_all = True
+                for column, pattern in filters.items():
+                    if column in item:
+                        try:
+                            # Convert item value to string and apply regex
+                            item_value = str(item[column])
+                            if not re.search(pattern, item_value, re.IGNORECASE):
+                                match_all = False
+                                break
+                        except re.error:
+                            # Invalid regex pattern, skip this filter
+                            continue
+                    else:
+                        # Column doesn't exist in item, doesn't match
+                        match_all = False
+                        break
+
+                if match_all:
+                    filtered_items.append(item)
+
+            self.items = filtered_items
+
+        # Clear selections as they might not be valid anymore
+        self.selected_buttons.clear()
+
+        # Refresh the display
+        self._refresh_buttons()
 
     def _help_message(self):
         message = ""
         for key in self.handlers:
             description = self.handlers[key]["description"]
             message += f"{key}: {description}\n"
+        message += "f: filter columns\n"
+        message += "?: help"
         return message
 
     def get_pop_up_parameters(self):
         terminal_width, terminal_height = os.get_terminal_size()
-        overlay_width = 32
-        overlay_height = 10
+        if self._pop_up_params["pop_up_type"] == self.FILTER_POPUP:
+            overlay_height = 20
+            overlay_width = 64
+        else:
+            overlay_height = 10
+            overlay_width = 32
+
         left = (terminal_width - overlay_width) // 2
         top = (terminal_height - overlay_height) // 2
+
         return {
             "left": left,
             "top": top,
@@ -227,6 +381,8 @@ class ListFilterBox(urwid.PopUpLauncher):
             return super().keypress(size, "right")
         elif key == "?":
             self.open_pop_up(pop_up_type=self.HELP_POPUP)
+        elif key == "f":
+            self.open_pop_up(pop_up_type=self.FILTER_POPUP)
         elif key == " " or key == "enter":
             focus_widget, focus_position = self.list_walker.get_focus()
             self.current_data = self.items[
