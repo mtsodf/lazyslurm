@@ -1,3 +1,4 @@
+from datetime import datetime
 import psutil
 
 
@@ -17,7 +18,9 @@ def get_processes(user=None):
             process_info = {
                 "name": proc.info["name"],
                 "user": proc.info["username"],
-                "start_time": proc.info["create_time"],
+                "create_time": datetime.fromtimestamp(
+                    proc.info["create_time"]
+                ).strftime("%Y-%m-%d %H:%M:%S"),
                 "cpu_usage": proc.info["cpu_percent"],
                 "pid": proc.pid,
                 "memory_usage": memory_usage,
