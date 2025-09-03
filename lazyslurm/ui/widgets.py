@@ -64,9 +64,9 @@ class FilterPopup(urwid.WidgetWrap):
         filter_widgets.append(urwid.Divider())
 
         # Create buttons
-        apply_button = urwid.Button("Apply Filters")
-        cancel_button = urwid.Button("Cancel")
-        clear_button = urwid.Button("Clear All")
+        apply_button = urwid.Button("Apply Filters", align="center")
+        cancel_button = urwid.Button("Cancel", align="center")
+        clear_button = urwid.Button("Clear All", align="center")
 
         urwid.connect_signal(apply_button, "click", self._on_apply)
         urwid.connect_signal(cancel_button, "click", self._on_cancel)
@@ -74,9 +74,9 @@ class FilterPopup(urwid.WidgetWrap):
 
         button_row = urwid.Columns(
             [
-                ("weight", 1, apply_button),
-                ("weight", 1, cancel_button),
-                ("weight", 1, clear_button),
+                ("weight", 1, urwid.AttrMap(apply_button, "button")),
+                ("weight", 1, urwid.AttrMap(cancel_button, "button")),
+                ("weight", 1, urwid.AttrMap(clear_button, "button")),
             ]
         )
 
