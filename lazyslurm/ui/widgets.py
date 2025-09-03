@@ -1,11 +1,12 @@
 # Reusable UI widgets for curses
 import os
+import re
 from collections import OrderedDict
 from datetime import datetime
 
 import urwid
 
-from palettes import NORD_PALETTE
+from .palettes import NORD_PALETTE
 
 
 def log(message):
@@ -31,6 +32,94 @@ class PopUpDialog(urwid.WidgetWrap):
         super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
 
 
+class FilterPopup(urwid.WidgetWrap):
+    signals = ["apply", "cancel"]
+
+    def __init__(self, columns, current_filters=None):
+        """
+        Initialize the FilterPopup with column names and optional current filters.
+
+        Args:
+            columns (list): List of column names to create filter inputs for
+            current_filters (dict): Optional dictionary of current filter values
+        """
+        self.columns = columns
+        self.filter_inputs = {}
+        current_filters = current_filters or {}
+
+        # Create input fields for each column
+        filter_widgets = []
+        filter_widgets.append(
+            urwid.Text("Enter regex patterns for filtering (leave empty to ignore):")
+        )
+        filter_widgets.append(urwid.Divider())
+
+        for column in columns:
+            # Create label and input field for each column
+            current_value = current_filters.get(column, "")
+            input_field = urwid.Edit(f"{column}: ", current_value)
+            self.filter_inputs[column] = input_field
+            filter_widgets.append(input_field)
+
+        filter_widgets.append(urwid.Divider())
+
+        # Create buttons
+        apply_button = urwid.Button("Apply Filters", align="center")
+        cancel_button = urwid.Button("Cancel", align="center")
+        clear_button = urwid.Button("Clear All", align="center")
+
+        urwid.connect_signal(apply_button, "click", self._on_apply)
+        urwid.connect_signal(cancel_button, "click", self._on_cancel)
+        urwid.connect_signal(clear_button, "click", self._on_clear)
+
+        button_row = urwid.Columns(
+            [
+                ("weight", 1, urwid.AttrMap(apply_button, "button")),
+                ("weight", 1, urwid.AttrMap(cancel_button, "button")),
+                ("weight", 1, urwid.AttrMap(clear_button, "button")),
+            ]
+        )
+
+        filter_widgets.append(button_row)
+
+        # Create the main pile widget
+        pile = urwid.Pile(filter_widgets)
+        linebox = urwid.LineBox(pile, title="Filter Columns")
+
+        super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
+
+    def _on_apply(self, button):
+        """Handle apply button click"""
+        filters = {}
+        for column, input_field in self.filter_inputs.items():
+            filter_text = input_field.get_edit_text().strip()
+            if filter_text:
+                filters[column] = filter_text
+        self._emit("apply", filters)
+
+    def _on_cancel(self, button):
+        """Handle cancel button click"""
+        self._emit("cancel")
+
+    def _on_clear(self, button):
+        """Handle clear button click"""
+        for input_field in self.filter_inputs.values():
+            input_field.set_edit_text("")
+
+    def keypress(self, size, key):
+        """Handle key presses in the filter popup"""
+        if key == "enter":
+            # Apply filters when Enter is pressed
+            self._on_apply(None)
+            return None
+        elif key == "esc":
+            # Cancel when Escape is pressed
+            self._on_cancel(None)
+            return None
+        else:
+            return super().keypress(size, key)
+
+
 class ListFilterBox(urwid.PopUpLauncher):
     """
     A reusable UI widget for curses-based applications.
@@ -45,17 +134,17 @@ class ListFilterBox(urwid.PopUpLauncher):
         columns_size: A dictionary defining the layout and column width of the table.
         items: The data to be displayed in the table as a list of dictionaries.
         selected_buttons: A set tracking currently selected rows.
-        current_data: The data associated with the currently focused button.
     """
 
     HELP_POPUP = "HELP_POPUP"
     MESSAGE_POPUP = "MESSAGE_POPUP"
+    FILTER_POPUP = "FILTER_POPUP"
 
     def open_pop_up(self, **kwargs):
         self._pop_up_params = kwargs
         super().open_pop_up()
 
-    def __init__(self, items, title=""):
+    def __init__(self, items, title="", column_key=None):
         """
         Initialize the ListFilterBox with a given list of dictionaries and an optional title.
 
@@ -69,24 +158,23 @@ class ListFilterBox(urwid.PopUpLauncher):
             columns_size: A dictionary defining the layout and column widths of the table.
             items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
-            current_data: The data associated with the focused button.
+            column_key: An optional key used to uniquely identify rows for selection and deselection.
         """
         self.main_loop = None
         self.handlers = OrderedDict()
         self.columns_size = OrderedDict()
         self.items = items
-        self.selected_buttons = set()  # Attribute to track selected buttons
-        self.current_data = (
-            None  # Attribute to track the data associated with the focused button
-        )
+        self.selected_buttons = {}  # Attribute to track selected buttons
+        self.column_key = column_key
+        self.original_items = items  # Keep original data for filtering
+        self.current_filters = {}  # Track current filter criteria
         body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
         self._pop_up_params = None
         self.list_box = urwid.ListBox(self.list_walker)
-        self.line_box = urwid.LineBox(self.list_box, title=title)
 
-        super().__init__(self.line_box)
+        super().__init__(urwid.LineBox(self.list_box, title=title))
 
     def _current_selected_count(self):
         """
@@ -98,7 +186,7 @@ class ListFilterBox(urwid.PopUpLauncher):
         return len(self.selected_buttons)
 
     def update_data(self, new_items):
-        self.items = new_items
+        self.original_items = new_items
         self._refresh_buttons()
 
     def _refresh_buttons(self):
@@ -160,26 +248,91 @@ class ListFilterBox(urwid.PopUpLauncher):
         pop_up_type = self._pop_up_params["pop_up_type"]
         if pop_up_type == self.HELP_POPUP:
             pop_up = PopUpDialog(self._help_message(), title="Help")
+            urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
         elif pop_up_type == self.MESSAGE_POPUP:
             pop_up = PopUpDialog(self._pop_up_params["message"])
+            urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
+        elif pop_up_type == self.FILTER_POPUP:
+            # Get column names from the data
+            columns = list(self.columns_size.keys()) if self.columns_size else []
+            pop_up = FilterPopup(columns, self.current_filters)
+            urwid.connect_signal(pop_up, "apply", self._on_filter_apply)
+            urwid.connect_signal(pop_up, "cancel", lambda button: self.close_pop_up())
         else:
             raise NotImplementedError(f"Popup type {pop_up_type} does not exist.")
-        urwid.connect_signal(pop_up, "close", lambda button: self.close_pop_up())
         return pop_up
+
+    def _on_filter_apply(self, popup, filters):
+        """
+        Handle the application of filters from the filter popup.
+
+        Args:
+            popup: The FilterPopup instance that emitted the signal
+            filters (dict): Dictionary of column names to regex patterns
+        """
+        self.current_filters = filters
+        self.close_pop_up()
+
+        self._filter_elems()
+
+    def _filter_elems(self):
+        # Apply filters to the original data
+        if not self.current_filters:
+            # No filters, show all data
+            self.items = self.original_items[:]
+        else:
+            # Filter the data based on regex patterns
+            filtered_items = []
+            for item in self.original_items:
+                match_all = True
+                for column, pattern in self.current_filters.items():
+                    if column in item:
+                        try:
+                            # Convert item value to string and apply regex
+                            item_value = str(item[column])
+                            if not re.search(pattern, item_value, re.IGNORECASE):
+                                match_all = False
+                                break
+                        except re.error:
+                            # Invalid regex pattern, skip this filter
+                            continue
+                    else:
+                        # Column doesn't exist in item, doesn't match
+                        match_all = False
+                        break
+
+                if match_all:
+                    filtered_items.append(item)
+
+            self.items = filtered_items
+
+        # Clear selections as they might not be valid anymore
+        self.selected_buttons.clear()
+
+        # Refresh the display
+        self._refresh_buttons()
 
     def _help_message(self):
         message = ""
         for key in self.handlers:
             description = self.handlers[key]["description"]
             message += f"{key}: {description}\n"
+        message += "f: filter columns\n"
+        message += "?: help"
         return message
 
     def get_pop_up_parameters(self):
         terminal_width, terminal_height = os.get_terminal_size()
-        overlay_width = 32
-        overlay_height = 10
+        if self._pop_up_params["pop_up_type"] == self.FILTER_POPUP:
+            overlay_height = 20
+            overlay_width = 64
+        else:
+            overlay_height = 10
+            overlay_width = 32
+
         left = (terminal_width - overlay_width) // 2
         top = (terminal_height - overlay_height) // 2
+
         return {
             "left": left,
             "top": top,
@@ -225,12 +378,14 @@ class ListFilterBox(urwid.PopUpLauncher):
             return super().keypress(size, "right")
         elif key == "?":
             self.open_pop_up(pop_up_type=self.HELP_POPUP)
+        elif key == "f" or key == "/":
+            self.open_pop_up(pop_up_type=self.FILTER_POPUP)
         elif key == " " or key == "enter":
             focus_widget, focus_position = self.list_walker.get_focus()
-            self.current_data = self.items[
+            current_data = self.items[
                 focus_position - 2
             ]  # Adjust for header and divider
-            self.toggle_selection(focus_widget.original_widget, self.current_data)
+            self.toggle_selection(focus_widget.original_widget, current_data)
         elif key in ("a", "A"):
             # Select all lines
             self.select_all()
@@ -238,7 +393,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             # Unselect all lines
             self.unselect_all()
         elif key.lower() in self.handlers:
-            items_selected = [dict(row_tuple) for row_tuple in self.selected_buttons]
+            items_selected = list(self.selected_buttons.values())
             if not items_selected and len(self.items) > 0:
                 # get current focus
                 focus_widget, focus_position = self.list_walker.get_focus()
@@ -257,8 +412,8 @@ class ListFilterBox(urwid.PopUpLauncher):
             if isinstance(widget, urwid.AttrMap):
                 button = widget.original_widget
                 row_data = self.items[idx]
-                row_tuple = tuple(row_data.items())
-                if row_tuple not in self.selected_buttons:
+                row_key = self.get_row_key(row_data)
+                if row_key not in self.selected_buttons:
                     self._select_button(True, button, row_data)
 
     def unselect_all(self):
@@ -269,8 +424,8 @@ class ListFilterBox(urwid.PopUpLauncher):
             if isinstance(widget, urwid.AttrMap):
                 button = widget.original_widget
                 row_data = self.items[idx]
-                row_tuple = tuple(row_data.items())
-                if row_tuple in self.selected_buttons:
+                row_key = self.get_row_key(row_data)
+                if row_key in self.selected_buttons:
                     self._select_button(False, button, row_data)
 
     def add_handler(self, key, description, callback):
@@ -298,9 +453,8 @@ class ListFilterBox(urwid.PopUpLauncher):
         This method toggles the selection state of a row, visually updating the button's
         appearance and internally tracking the selected rows.
         """
-        # Transforming in tuple because
-        row_tuple = tuple(row_data.items())
-        self._select_button(row_tuple not in self.selected_buttons, button, row_data)
+        row_key = self.get_row_key(row_data)
+        self._select_button(row_key not in self.selected_buttons, button, row_data)
 
     def _select_button(self, select, button, row_data):
         """
@@ -311,15 +465,34 @@ class ListFilterBox(urwid.PopUpLauncher):
             button (urwid.Button): The button widget.
             row_data (dict): The data dictionary associated with the row.
         """
-        row_tuple = tuple(row_data.items())
+        row_key = self.get_row_key(row_data)
         if select:
-            self.selected_buttons.add(row_tuple)
+            self.selected_buttons[row_key] = row_data
             button.set_label(f"* {button.get_label()} *")  # Highlight selected button
         else:
-            self.selected_buttons.remove(row_tuple)
+            self.selected_buttons.pop(row_key)
             button.set_label(
                 button.get_label().strip("*").strip()
             )  # Reset button appearance
+
+    def get_row_key(self, row):
+        """
+        Retrieve a unique key for a given row of data.
+
+        This method uses the `column_key` attribute to obtain a unique identifier for
+        a row. If `column_key` is not defined, it defaults to using a tuple of the
+        row's items.
+
+        Args:
+            row (dict): A dictionary representing a row of data.
+
+        Returns:
+            The unique key for the row, either by `column_key` or as a tuple of items.
+        """
+        if self.column_key is None:
+            return tuple(row.items())
+
+        return row[self.column_key]
 
 
 def main():

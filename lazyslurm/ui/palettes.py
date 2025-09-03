@@ -7,4 +7,5 @@ NORD_PALETTE = [
     ("background", "light gray", "dark gray"),  # Nord-Polar Night
     ("popup", "white", "dark cyan"),  # Nord-Aurora
     ("reversed", "standout,bold", ""),  # For focus
+    ("button", "white,bold", "dark blue"),  # For focus
 ]
