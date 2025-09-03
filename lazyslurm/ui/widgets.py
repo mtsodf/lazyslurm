@@ -134,7 +134,6 @@ class ListFilterBox(urwid.PopUpLauncher):
         columns_size: A dictionary defining the layout and column width of the table.
         items: The data to be displayed in the table as a list of dictionaries.
         selected_buttons: A set tracking currently selected rows.
-        current_data: The data associated with the currently focused button.
     """
 
     HELP_POPUP = "HELP_POPUP"
@@ -159,17 +158,13 @@ class ListFilterBox(urwid.PopUpLauncher):
             columns_size: A dictionary defining the layout and column widths of the table.
             items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
-            current_data: The data associated with the focused button.
             column_key: An optional key used to uniquely identify rows for selection and deselection.
         """
         self.main_loop = None
         self.handlers = OrderedDict()
         self.columns_size = OrderedDict()
         self.items = items
-        self.selected_buttons = set()  # Attribute to track selected buttons
-        self.current_data = (
-            None  # Attribute to track the data associated with the focused button
-        )
+        self.selected_buttons = {}  # Attribute to track selected buttons
         self.column_key = column_key
         self.original_items = items  # Keep original data for filtering
         self.current_filters = {}  # Track current filter criteria
@@ -178,9 +173,8 @@ class ListFilterBox(urwid.PopUpLauncher):
 
         self._pop_up_params = None
         self.list_box = urwid.ListBox(self.list_walker)
-        self.line_box = urwid.LineBox(self.list_box, title=title)
 
-        super().__init__(self.line_box)
+        super().__init__(urwid.LineBox(self.list_box, title=title))
 
     def _current_selected_count(self):
         """
@@ -192,7 +186,7 @@ class ListFilterBox(urwid.PopUpLauncher):
         return len(self.selected_buttons)
 
     def update_data(self, new_items):
-        self.items = new_items
+        self.original_items = new_items
         self._refresh_buttons()
 
     def _refresh_buttons(self):
@@ -279,8 +273,11 @@ class ListFilterBox(urwid.PopUpLauncher):
         self.current_filters = filters
         self.close_pop_up()
 
+        self._filter_elems()
+
+    def _filter_elems(self):
         # Apply filters to the original data
-        if not filters:
+        if not self.current_filters:
             # No filters, show all data
             self.items = self.original_items[:]
         else:
@@ -288,7 +285,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             filtered_items = []
             for item in self.original_items:
                 match_all = True
-                for column, pattern in filters.items():
+                for column, pattern in self.current_filters.items():
                     if column in item:
                         try:
                             # Convert item value to string and apply regex
@@ -381,14 +378,14 @@ class ListFilterBox(urwid.PopUpLauncher):
             return super().keypress(size, "right")
         elif key == "?":
             self.open_pop_up(pop_up_type=self.HELP_POPUP)
-        elif key == "f":
+        elif key == "f" or key == "/":
             self.open_pop_up(pop_up_type=self.FILTER_POPUP)
         elif key == " " or key == "enter":
             focus_widget, focus_position = self.list_walker.get_focus()
-            self.current_data = self.items[
+            current_data = self.items[
                 focus_position - 2
             ]  # Adjust for header and divider
-            self.toggle_selection(focus_widget.original_widget, self.current_data)
+            self.toggle_selection(focus_widget.original_widget, current_data)
         elif key in ("a", "A"):
             # Select all lines
             self.select_all()
@@ -396,7 +393,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             # Unselect all lines
             self.unselect_all()
         elif key.lower() in self.handlers:
-            items_selected = [dict(row_tuple) for row_tuple in self.selected_buttons]
+            items_selected = list(self.selected_buttons.values())
             if not items_selected and len(self.items) > 0:
                 # get current focus
                 focus_widget, focus_position = self.list_walker.get_focus()
@@ -470,10 +467,10 @@ class ListFilterBox(urwid.PopUpLauncher):
         """
         row_key = self.get_row_key(row_data)
         if select:
-            self.selected_buttons.add(row_key)
+            self.selected_buttons[row_key] = row_data
             button.set_label(f"* {button.get_label()} *")  # Highlight selected button
         else:
-            self.selected_buttons.remove(row_key)
+            self.selected_buttons.pop(row_key)
             button.set_label(
                 button.get_label().strip("*").strip()
             )  # Reset button appearance
