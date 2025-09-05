@@ -7,6 +7,7 @@ from datetime import datetime
 import urwid
 
 from .palettes import NORD_PALETTE
+from .tab_widgets import TabPile, TabColumns
 
 
 def log(message):
@@ -66,27 +67,27 @@ class FilterPopup(urwid.WidgetWrap):
         filter_widgets.append(urwid.Divider())
 
         # Create buttons
-        apply_button = urwid.Button("Apply Filters", align="center")
-        cancel_button = urwid.Button("Cancel", align="center")
-        clear_button = urwid.Button("Clear All", align="center")
+        self.apply_button = urwid.Button("Apply Filters", align="center")
+        self.cancel_button = urwid.Button("Cancel", align="center")
+        self.clear_button = urwid.Button("Clear All", align="center")
 
-        urwid.connect_signal(apply_button, "click", self._on_apply)
-        urwid.connect_signal(cancel_button, "click", self._on_cancel)
-        urwid.connect_signal(clear_button, "click", self._on_clear)
+        urwid.connect_signal(self.apply_button, "click", self._on_apply)
+        urwid.connect_signal(self.cancel_button, "click", self._on_cancel)
+        urwid.connect_signal(self.clear_button, "click", self._on_clear)
 
-        button_row = urwid.Columns(
+        self.button_row = TabColumns(
             [
-                ("weight", 1, urwid.AttrMap(apply_button, "button")),
-                ("weight", 1, urwid.AttrMap(cancel_button, "button")),
-                ("weight", 1, urwid.AttrMap(clear_button, "button")),
+                ("weight", 1, urwid.AttrMap(self.apply_button, "button")),
+                ("weight", 1, urwid.AttrMap(self.cancel_button, "button")),
+                ("weight", 1, urwid.AttrMap(self.clear_button, "button")),
             ]
         )
 
-        filter_widgets.append(button_row)
+        filter_widgets.append(self.button_row)
 
         # Create the main pile widget
-        pile = urwid.Pile(filter_widgets)
-        linebox = urwid.LineBox(pile, title="Filter Columns")
+        self.pile = TabPile(filter_widgets)
+        linebox = urwid.LineBox(self.pile, title="Filter Columns")
 
         super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
 
