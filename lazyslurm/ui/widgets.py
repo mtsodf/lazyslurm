@@ -177,7 +177,18 @@ class ListFilterBox(urwid.PopUpLauncher):
         self._pop_up_params = None
         self.list_box = urwid.ListBox(self.list_walker)
 
-        super().__init__(urwid.LineBox(self.list_box, title=title))
+        # Create footer
+        self.footer = urwid.Text("", align="center")
+
+        # Create pile with list_box and footer
+        pile = urwid.Pile(
+            [
+                ("weight", 1, self.list_box),
+                ("pack", urwid.AttrMap(self.footer, "footer")),
+            ]
+        )
+
+        super().__init__(urwid.LineBox(pile, title=title))
 
     def _current_selected_count(self):
         """
@@ -315,12 +326,15 @@ class ListFilterBox(urwid.PopUpLauncher):
         # Refresh the display
         self._refresh_buttons()
 
-    def _help_message(self):
+    def _help_message(self, sep="\n"):
         message = ""
         for key in self.handlers:
             description = self.handlers[key]["description"]
-            message += f"{key}: {description}\n"
-        message += "f: filter columns\n"
+            message += f"{key}: {description}{sep}"
+        message += f"f: filter columns{sep}"
+        message += f"arrows/hjkl: move{sep}"
+        message += f"space/enter: select{sep}"
+        message += f"q: quit{sep}"
         message += "?: help"
         return message
 
@@ -330,7 +344,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             overlay_height = len(self.handlers) + 10
             overlay_width = 64
         else:
-            overlay_height = len(self.handlers) + 5
+            overlay_height = len(self.handlers) + 8
             overlay_width = 32
 
         left = (terminal_width - overlay_width) // 2
@@ -444,6 +458,7 @@ class ListFilterBox(urwid.PopUpLauncher):
         for interactive functionality within the ListFilterBox.
         """
         self.handlers[key] = {"callback": callback, "description": description}
+        self.footer.set_text(self._help_message(sep=" "))
 
     def toggle_selection(self, button, row_data):
         """
