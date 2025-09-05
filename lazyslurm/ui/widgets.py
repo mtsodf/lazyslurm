@@ -54,10 +54,12 @@ class FilterPopup(urwid.WidgetWrap):
         )
         filter_widgets.append(urwid.Divider())
 
+        max_size = max([len(c) for c in columns])
+
         for column in columns:
             # Create label and input field for each column
             current_value = current_filters.get(column, "")
-            input_field = urwid.Edit(f"{column}: ", current_value)
+            input_field = urwid.Edit(f"{column:{max_size}}: ", current_value)
             self.filter_inputs[column] = input_field
             filter_widgets.append(input_field)
 
