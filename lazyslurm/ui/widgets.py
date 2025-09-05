@@ -327,10 +327,10 @@ class ListFilterBox(urwid.PopUpLauncher):
     def get_pop_up_parameters(self):
         terminal_width, terminal_height = os.get_terminal_size()
         if self._pop_up_params["pop_up_type"] == self.FILTER_POPUP:
-            overlay_height = 20
+            overlay_height = len(self.handlers) + 10
             overlay_width = 64
         else:
-            overlay_height = 10
+            overlay_height = len(self.handlers) + 5
             overlay_width = 32
 
         left = (terminal_width - overlay_width) // 2
