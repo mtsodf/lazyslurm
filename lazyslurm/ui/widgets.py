@@ -121,6 +121,13 @@ class ListFilterBox(urwid.PopUpLauncher):
         self.list_walker = urwid.SimpleFocusListWalker(body)
         self.list_box.body = self.list_walker
 
+        if self.items:
+            # Put focus in first selectable button
+            for idx, widget in enumerate(self.list_walker):
+                if widget.selectable():
+                    self.list_box.set_focus(idx)
+                    break
+
     def _construct_body(self, items):
         """
         Construct the body of the ListFilterBox.
