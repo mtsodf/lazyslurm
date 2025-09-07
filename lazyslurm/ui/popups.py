@@ -19,6 +19,103 @@ class PopUpDialog(urwid.WidgetWrap):
         super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
 
 
+class ConfirmationPopup(urwid.WidgetWrap):
+    signals = ["confirm", "cancel"]
+
+    def __init__(
+        self,
+        message,
+        title=None,
+        confirm_text="Yes",
+        cancel_text="No",
+        default="confirm",
+    ):
+        """
+        Initialize the ConfirmationPopup with a message and customizable buttons.
+
+        Args:
+            message (str): The question or message to display
+            title (str): Optional title for the popup
+            confirm_text (str): Text for the confirmation button (default: "Yes")
+            cancel_text (str): Text for the cancel button (default: "No")
+            default (str): Which button to highlight by default ("confirm" or "cancel")
+        """
+        self.default = default
+
+        # Create the message text
+        message_widget = urwid.Text(message, align="center")
+
+        # Create buttons
+        self.confirm_button = urwid.Button(confirm_text, align="center")
+        self.cancel_button = urwid.Button(cancel_text, align="center")
+
+        # Connect button signals
+        urwid.connect_signal(self.confirm_button, "click", self._on_confirm)
+        urwid.connect_signal(self.cancel_button, "click", self._on_cancel)
+
+        # Apply button styling based on default
+        if default == "confirm":
+            confirm_attr = "button_selected"
+            cancel_attr = "button"
+        else:
+            confirm_attr = "button"
+            cancel_attr = "button_selected"
+
+        # Create button row
+        button_row = TabColumns(
+            [
+                ("weight", 1, urwid.AttrMap(self.confirm_button, confirm_attr)),
+                ("weight", 1, urwid.AttrMap(self.cancel_button, cancel_attr)),
+            ]
+        )
+
+        # Create the main layout
+        pile_contents = [
+            message_widget,
+            urwid.Divider(),
+            button_row,
+        ]
+
+        pile = TabPile(pile_contents)
+        linebox = urwid.LineBox(pile, title=title or "Confirmation")
+
+        super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
+
+    def _on_confirm(self, button):
+        """Handle confirm button click"""
+        self._emit("confirm")
+
+    def _on_cancel(self, button):
+        """Handle cancel button click"""
+        self._emit("cancel")
+
+    def keypress(self, size, key):
+        """Handle key presses in the confirmation popup"""
+        key = key.lower()
+
+        if key == "enter":
+            # Enter confirms if default is confirm, otherwise cancels
+            if self.default == "confirm":
+                self._on_confirm(None)
+            else:
+                self._on_cancel(None)
+            return None
+        elif key == "esc":
+            # Escape always cancels
+            self._on_cancel(None)
+            return None
+        elif key in ("y", "yes"):
+            # Y key confirms
+            self._on_confirm(None)
+            return None
+        elif key in ("n", "no"):
+            # N key cancels
+            self._on_cancel(None)
+            return None
+        else:
+            return super().keypress(size, key)
+
+
 class FilterPopup(urwid.WidgetWrap):
     signals = ["apply", "cancel"]
 

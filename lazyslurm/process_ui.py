@@ -2,7 +2,7 @@ import getpass
 import urwid
 from process import commands
 from ui.palettes import NORD_PALETTE
-from ui.widgets import ListFilterBox, log
+from ui.widgets import ListFilterBox, log, ConfirmationPopup
 
 
 def unhandled(key):
@@ -30,7 +30,7 @@ def main():
         updated_processes = commands.get_processes(user=getpass.getuser())
         list_filter.update_data(updated_processes)
 
-    list_filter.add_handler("c", "Cancel Process (kill)", kill_processes)
+    list_filter.add_handler("c", "Cancel Process (kill)", kill_processes, True)
     list_filter.add_handler("r", "Refresh processes", refresh_processes)
     list_filter.main_loop = main_loop
 

@@ -1,4 +1,4 @@
-# Reusable UI widgets for curses
+# Reusable UI widgets for curConfirmationPopup
 import os
 import re
 from collections import OrderedDict
@@ -6,7 +6,7 @@ from datetime import datetime
 
 import urwid
 
-from .popups import PopUpDialog, FilterPopup
+from .popups import ConfirmationPopup, PopUpDialog, FilterPopup
 from .palettes import NORD_PALETTE
 from .tab_widgets import TabPile, TabColumns
 
@@ -36,6 +36,7 @@ class ListFilterBox(urwid.PopUpLauncher):
     HELP_POPUP = "HELP_POPUP"
     MESSAGE_POPUP = "MESSAGE_POPUP"
     FILTER_POPUP = "FILTER_POPUP"
+    CONFIRMATION_POPUP = "CONFIRMATION_POPUP"
 
     def open_pop_up(self, **kwargs):
         self._pop_up_params = kwargs
@@ -60,11 +61,13 @@ class ListFilterBox(urwid.PopUpLauncher):
         self.main_loop = None
         self.handlers = OrderedDict()
         self.columns_size = OrderedDict()
+        self.original_items = items  # Keep original data for filtering
         self.items = items
         self.selected_buttons = {}  # Attribute to track selected buttons
         self.column_key = column_key
-        self.original_items = items  # Keep original data for filtering
         self.current_filters = {}  # Track current filter criteria
+        self.pending_action = None  # Store pending action for confirmation
+        self.pending_items = None  # Store items for pending action
         body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
@@ -95,6 +98,7 @@ class ListFilterBox(urwid.PopUpLauncher):
 
     def update_data(self, new_items):
         self.original_items = new_items
+        self._filter_elems()
         self._refresh_buttons()
 
     def _refresh_buttons(self):
@@ -166,6 +170,11 @@ class ListFilterBox(urwid.PopUpLauncher):
             pop_up = FilterPopup(columns, self.current_filters)
             urwid.connect_signal(pop_up, "apply", self._on_filter_apply)
             urwid.connect_signal(pop_up, "cancel", lambda button: self.close_pop_up())
+        elif pop_up_type == self.CONFIRMATION_POPUP:
+            message = self._pop_up_params.get("message", "Do you confirm?")
+            pop_up = ConfirmationPopup(message=message)
+            urwid.connect_signal(pop_up, "confirm", self._on_confirmation_confirm)
+            urwid.connect_signal(pop_up, "cancel", self._on_confirmation_cancel)
         else:
             raise NotImplementedError(f"Popup type {pop_up_type} does not exist.")
         return pop_up
@@ -219,6 +228,42 @@ class ListFilterBox(urwid.PopUpLauncher):
 
         # Refresh the display
         self._refresh_buttons()
+
+    def _on_confirmation_confirm(self, popup):
+        """
+        Handle confirmation of the pending action.
+
+        This method is called when the user confirms the action in the ConfirmationPopup.
+        It executes the pending action with the pending items and then closes the popup.
+
+        Args:
+            popup: The ConfirmationPopup instance that emitted the signal
+        """
+        self.close_pop_up()
+
+        # Execute the pending action if it exists
+        if self.pending_action and self.pending_items is not None:
+            self.pending_action(self.pending_items)
+
+        # Clear pending action and items
+        self.pending_action = None
+        self.pending_items = None
+
+    def _on_confirmation_cancel(self, popup):
+        """
+        Handle cancellation of the pending action.
+
+        This method is called when the user cancels the action in the ConfirmationPopup.
+        It simply closes the popup without executing the pending action.
+
+        Args:
+            popup: The ConfirmationPopup instance that emitted the signal
+        """
+        self.close_pop_up()
+
+        # Clear pending action and items without executing
+        self.pending_action = None
+        self.pending_items = None
 
     def _help_message(self, sep="\n"):
         message = ""
@@ -311,7 +356,21 @@ class ListFilterBox(urwid.PopUpLauncher):
                 if focus_position >= 2:
                     items_selected = [self.items[focus_position - 2]]
 
-            self.handlers[key.lower()]["callback"](items_selected)
+            handler = self.handlers[key.lower()]
+
+            # Check if confirmation is required
+            if handler.get("confirmation", False):
+                # Store the pending action and items
+                self.pending_action = handler["callback"]
+                self.pending_items = items_selected
+                # Show confirmation popup
+                self.open_pop_up(
+                    pop_up_type=self.CONFIRMATION_POPUP,
+                    message=f"Are you sure you want to {handler['description'].lower()}?",
+                )
+            else:
+                # Execute directly without confirmation
+                handler["callback"](items_selected)
         else:
             return super().keypress(size, key)
 
@@ -339,7 +398,7 @@ class ListFilterBox(urwid.PopUpLauncher):
                 if row_key in self.selected_buttons:
                     self._select_button(False, button, row_data)
 
-    def add_handler(self, key, description, callback):
+    def add_handler(self, key, description, callback, confirmation=False):
         """
         Add a handler for a specific key input.
 
@@ -347,11 +406,16 @@ class ListFilterBox(urwid.PopUpLauncher):
             key (str): The key associated with the action.
             description (str): A description of the action performed by the handler.
             callback (callable): The function to be executed when the key is pressed.
+            confirmation (bool): Ask the user to confirm the action before execution.
 
         This method maps a key to its corresponding action and description, allowing
         for interactive functionality within the ListFilterBox.
         """
-        self.handlers[key] = {"callback": callback, "description": description}
+        self.handlers[key] = {
+            "callback": callback,
+            "description": description,
+            "confirmation": confirmation,
+        }
         self.footer.set_text(self._help_message(sep=" "))
 
     def toggle_selection(self, button, row_data):
