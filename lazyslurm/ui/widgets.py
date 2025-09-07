@@ -11,10 +11,18 @@ from .palettes import NORD_PALETTE
 from .tab_widgets import TabPile, TabColumns
 
 
-def log(message):
-    with open("log.txt", "a") as o:
-        date = datetime.now().strftime("%H:%m:%S - %Y-%m-%d ")
-        o.write(f"{date}: {message}\n")
+def log(widget, message):
+    urwid.emit_signal(widget, "log", message)
+
+
+class LogPanel(urwid.LineBox):
+    def __init__(self):
+        self.text_ui = urwid.Text("")
+        super().__init__(self.text_ui, title="Log")
+
+    def log(self, message):
+        date = datetime.now().strftime("%H:%m:%S - %Y-%m-%d")
+        self.text_ui.set_text(self.text_ui.get_text()[0] + f"{date}: {message}\n")
 
 
 class ListFilterBox(urwid.PopUpLauncher):
@@ -32,6 +40,8 @@ class ListFilterBox(urwid.PopUpLauncher):
         items: The data to be displayed in the table as a list of dictionaries.
         selected_buttons: A set tracking currently selected rows.
     """
+
+    signals = ["log"]
 
     HELP_POPUP = "HELP_POPUP"
     MESSAGE_POPUP = "MESSAGE_POPUP"
@@ -51,14 +61,12 @@ class ListFilterBox(urwid.PopUpLauncher):
             title (str): The title to display on the top of the ListFilterBox.
 
         Attributes:
-            main_loop: Placeholder for the urwid main loop controlling UI rendering.
             handlers: A dictionary mapping keys to their respective actions and descriptions.
             columns_size: A dictionary defining the layout and column widths of the table.
             items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
             column_key: An optional key used to uniquely identify rows for selection and deselection.
         """
-        self.main_loop = None
         self.handlers = OrderedDict()
         self.columns_size = OrderedDict()
         self.original_items = items  # Keep original data for filtering
@@ -240,6 +248,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             popup: The ConfirmationPopup instance that emitted the signal
         """
         self.close_pop_up()
+        log(self, "Action confirmed")
 
         # Execute the pending action if it exists
         if self.pending_action and self.pending_items is not None:
@@ -260,6 +269,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             popup: The ConfirmationPopup instance that emitted the signal
         """
         self.close_pop_up()
+        log(self, "Action cancelled")
 
         # Clear pending action and items without executing
         self.pending_action = None
@@ -295,23 +305,6 @@ class ListFilterBox(urwid.PopUpLauncher):
             "overlay_width": overlay_width,
             "overlay_height": overlay_height,
         }
-
-    def handle_key_press(self, button, user_data):
-        """
-        Handle key press events for the action buttons.
-
-        Args:
-            button (urwid.Button): The button that was interacted with.
-            user_data (tuple): A tuple containing the key and the element data.
-
-        This method triggers the corresponding handler callback for the key pressed.
-        """
-        key, elem = user_data
-
-        if key in self.handlers:
-            self.handlers[key]["callback"](elem)
-
-        self.main_loop.widget = self
 
     def keypress(self, size, key):
         """

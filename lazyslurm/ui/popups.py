@@ -7,14 +7,11 @@ class PopUpDialog(urwid.WidgetWrap):
 
     def __init__(self, text="", title=None):
         close_button = urwid.Button("Press Any Key to close.")
-        urwid.connect_signal(close_button, "click", lambda button: self._emit("close"))
-
-        pile = urwid.Pile(
-            [
-                urwid.Text(text),
-                close_button,
-            ]
+        urwid.connect_signal(
+            close_button, "click", lambda button: urwid.emit_signal(self, "close", self)
         )
+
+        pile = urwid.Pile([urwid.Text(text), close_button])
         linebox = urwid.LineBox(pile, title=title)
         super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
 
@@ -83,24 +80,17 @@ class ConfirmationPopup(urwid.WidgetWrap):
 
     def _on_confirm(self, button):
         """Handle confirm button click"""
-        self._emit("confirm")
+        urwid.emit_signal(self, "confirm", self)
 
     def _on_cancel(self, button):
         """Handle cancel button click"""
-        self._emit("cancel")
+        urwid.emit_signal(self, "cancel", self)
 
     def keypress(self, size, key):
         """Handle key presses in the confirmation popup"""
         key = key.lower()
 
-        if key == "enter":
-            # Enter confirms if default is confirm, otherwise cancels
-            if self.default == "confirm":
-                self._on_confirm(None)
-            else:
-                self._on_cancel(None)
-            return None
-        elif key == "esc":
+        if key == "esc":
             # Escape always cancels
             self._on_cancel(None)
             return None
@@ -181,11 +171,11 @@ class FilterPopup(urwid.WidgetWrap):
             filter_text = input_field.get_edit_text().strip()
             if filter_text:
                 filters[column] = filter_text
-        self._emit("apply", filters)
+        urwid.emit_signal(self, "apply", self, filters)
 
     def _on_cancel(self, button):
         """Handle cancel button click"""
-        self._emit("cancel")
+        urwid.emit_signal(self, "cancel", self)
 
     def _on_clear(self, button):
         """Handle clear button click"""
@@ -194,8 +184,8 @@ class FilterPopup(urwid.WidgetWrap):
 
     def keypress(self, size, key):
         """Handle key presses in the filter popup"""
-        if key == "enter":
-            # Apply filters when Enter is pressed
+        if key == "enter" and self.pile.focus != self.button_row:
+            # Apply filters when Enter is pressed and not focusing a button
             self._on_apply(None)
             return None
         elif key == "esc":
