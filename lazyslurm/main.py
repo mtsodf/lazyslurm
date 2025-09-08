@@ -1,7 +1,7 @@
 import urwid
 from slurm import commands
 from ui.palettes import NORD_PALETTE
-from ui.widgets import ListFilterBox, Popup
+from ui.widgets import ListFilterBox, LogPanel
 
 
 def unhandled(key):
@@ -14,18 +14,21 @@ def main():
         with open("jobs.txt", "w") as o:
             for job in jobs:
                 o.write(f"{job}\n")
-
-        Popup(
-            main_loop, urwid.Text("Jobs Succesfully exported", align="center")
-        ).popup()
+        list_filter.open_pop_up(
+            pop_up_type=ListFilterBox.MESSAGE_POPUP, message="Jobs exported succesfully"
+        )
 
     jobs = commands.squeue()
     list_filter = ListFilterBox(jobs, title="JOBS")
 
+    log_panel = LogPanel()
+    pile = urwid.Pile([list_filter, (10, log_panel)])
+
     main_loop = urwid.MainLoop(
-        urwid.AttrMap(list_filter, "background"),
+        urwid.AttrMap(pile, "background"),
         palette=NORD_PALETTE,
         unhandled_input=unhandled,
+        pop_ups=True,
     )
 
     def refresh_jobs(dummy=None):
@@ -37,9 +40,11 @@ def main():
             commands.scancel(job["JOBID"])
         refresh_jobs()
 
+    urwid.connect_signal(list_filter, "log", log_panel.log)
+
     list_filter.add_handler("w", "Export jobs to file", export)
     list_filter.add_handler("r", "Refresh Jobs", refresh_jobs)
-    list_filter.add_handler("c", "Cancel Job", cancel_jobs)
+    list_filter.add_handler("c", "Cancel Job", cancel_jobs, confirmation=True)
 
     list_filter.main_loop = main_loop
 
