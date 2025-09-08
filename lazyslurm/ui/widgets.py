@@ -1,4 +1,4 @@
-# Reusable UI widgets for curses
+# Reusable UI widgets for curConfirmationPopup
 import os
 import re
 from collections import OrderedDict
@@ -6,121 +6,23 @@ from datetime import datetime
 
 import urwid
 
+from .popups import ConfirmationPopup, PopUpDialog, FilterPopup
 from .palettes import NORD_PALETTE
 from .tab_widgets import TabPile, TabColumns
 
 
-def log(message):
-    with open("log.txt", "a") as o:
-        date = datetime.now().strftime("%H:%m:%S - %Y-%m-%d ")
-        o.write(f"{date}: {message}\n")
+def log(widget, message):
+    urwid.emit_signal(widget, "log", message)
 
 
-class PopUpDialog(urwid.WidgetWrap):
-    signals = ["close"]
+class LogPanel(urwid.LineBox):
+    def __init__(self):
+        self.text_ui = urwid.Text("")
+        super().__init__(self.text_ui, title="Log")
 
-    def __init__(self, text="", title=None):
-        close_button = urwid.Button("Press Any Key to close.")
-        urwid.connect_signal(close_button, "click", lambda button: self._emit("close"))
-
-        pile = urwid.Pile(
-            [
-                urwid.Text(text),
-                close_button,
-            ]
-        )
-        linebox = urwid.LineBox(pile, title=title)
-        super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
-
-
-class FilterPopup(urwid.WidgetWrap):
-    signals = ["apply", "cancel"]
-
-    def __init__(self, columns, current_filters=None):
-        """
-        Initialize the FilterPopup with column names and optional current filters.
-
-        Args:
-            columns (list): List of column names to create filter inputs for
-            current_filters (dict): Optional dictionary of current filter values
-        """
-        self.columns = columns
-        self.filter_inputs = {}
-        current_filters = current_filters or {}
-
-        # Create input fields for each column
-        filter_widgets = []
-        filter_widgets.append(
-            urwid.Text("Enter regex patterns for filtering (leave empty to ignore):")
-        )
-        filter_widgets.append(urwid.Divider())
-
-        max_size = max([len(c) for c in columns])
-
-        for column in columns:
-            # Create label and input field for each column
-            current_value = current_filters.get(column, "")
-            input_field = urwid.Edit(f"{column:{max_size}}: ", current_value)
-            self.filter_inputs[column] = input_field
-            filter_widgets.append(input_field)
-
-        filter_widgets.append(urwid.Divider())
-
-        # Create buttons
-        self.apply_button = urwid.Button("Apply Filters", align="center")
-        self.cancel_button = urwid.Button("Cancel", align="center")
-        self.clear_button = urwid.Button("Clear All", align="center")
-
-        urwid.connect_signal(self.apply_button, "click", self._on_apply)
-        urwid.connect_signal(self.cancel_button, "click", self._on_cancel)
-        urwid.connect_signal(self.clear_button, "click", self._on_clear)
-
-        self.button_row = TabColumns(
-            [
-                ("weight", 1, urwid.AttrMap(self.apply_button, "button")),
-                ("weight", 1, urwid.AttrMap(self.cancel_button, "button")),
-                ("weight", 1, urwid.AttrMap(self.clear_button, "button")),
-            ]
-        )
-
-        filter_widgets.append(self.button_row)
-
-        # Create the main pile widget
-        self.pile = TabPile(filter_widgets)
-        linebox = urwid.LineBox(self.pile, title="Filter Columns")
-
-        super().__init__(urwid.AttrMap(urwid.Filler(linebox), "popup"))
-
-    def _on_apply(self, button):
-        """Handle apply button click"""
-        filters = {}
-        for column, input_field in self.filter_inputs.items():
-            filter_text = input_field.get_edit_text().strip()
-            if filter_text:
-                filters[column] = filter_text
-        self._emit("apply", filters)
-
-    def _on_cancel(self, button):
-        """Handle cancel button click"""
-        self._emit("cancel")
-
-    def _on_clear(self, button):
-        """Handle clear button click"""
-        for input_field in self.filter_inputs.values():
-            input_field.set_edit_text("")
-
-    def keypress(self, size, key):
-        """Handle key presses in the filter popup"""
-        if key == "enter":
-            # Apply filters when Enter is pressed
-            self._on_apply(None)
-            return None
-        elif key == "esc":
-            # Cancel when Escape is pressed
-            self._on_cancel(None)
-            return None
-        else:
-            return super().keypress(size, key)
+    def log(self, message):
+        date = datetime.now().strftime("%H:%m:%S - %Y-%m-%d")
+        self.text_ui.set_text(self.text_ui.get_text()[0] + f"{date}: {message}\n")
 
 
 class ListFilterBox(urwid.PopUpLauncher):
@@ -139,9 +41,12 @@ class ListFilterBox(urwid.PopUpLauncher):
         selected_buttons: A set tracking currently selected rows.
     """
 
+    signals = ["log"]
+
     HELP_POPUP = "HELP_POPUP"
     MESSAGE_POPUP = "MESSAGE_POPUP"
     FILTER_POPUP = "FILTER_POPUP"
+    CONFIRMATION_POPUP = "CONFIRMATION_POPUP"
 
     def open_pop_up(self, **kwargs):
         self._pop_up_params = kwargs
@@ -156,28 +61,39 @@ class ListFilterBox(urwid.PopUpLauncher):
             title (str): The title to display on the top of the ListFilterBox.
 
         Attributes:
-            main_loop: Placeholder for the urwid main loop controlling UI rendering.
             handlers: A dictionary mapping keys to their respective actions and descriptions.
             columns_size: A dictionary defining the layout and column widths of the table.
             items: The data displayed in the table as a list of dictionaries.
             selected_buttons: A set tracking currently selected rows.
             column_key: An optional key used to uniquely identify rows for selection and deselection.
         """
-        self.main_loop = None
         self.handlers = OrderedDict()
         self.columns_size = OrderedDict()
+        self.original_items = items  # Keep original data for filtering
         self.items = items
         self.selected_buttons = {}  # Attribute to track selected buttons
         self.column_key = column_key
-        self.original_items = items  # Keep original data for filtering
         self.current_filters = {}  # Track current filter criteria
+        self.pending_action = None  # Store pending action for confirmation
+        self.pending_items = None  # Store items for pending action
         body = self._construct_body(items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
 
         self._pop_up_params = None
         self.list_box = urwid.ListBox(self.list_walker)
 
-        super().__init__(urwid.LineBox(self.list_box, title=title))
+        # Create footer
+        self.footer = urwid.Text("", align="center")
+
+        # Create pile with list_box and footer
+        pile = urwid.Pile(
+            [
+                ("weight", 1, self.list_box),
+                ("pack", urwid.AttrMap(self.footer, "footer")),
+            ]
+        )
+
+        super().__init__(urwid.LineBox(pile, title=title))
 
     def _current_selected_count(self):
         """
@@ -190,6 +106,7 @@ class ListFilterBox(urwid.PopUpLauncher):
 
     def update_data(self, new_items):
         self.original_items = new_items
+        self._filter_elems()
         self._refresh_buttons()
 
     def _refresh_buttons(self):
@@ -203,6 +120,13 @@ class ListFilterBox(urwid.PopUpLauncher):
         body = self._construct_body(self.items)
         self.list_walker = urwid.SimpleFocusListWalker(body)
         self.list_box.body = self.list_walker
+
+        if self.items:
+            # Put focus in first selectable button
+            for idx, widget in enumerate(self.list_walker):
+                if widget.selectable():
+                    self.list_box.set_focus(idx)
+                    break
 
     def _construct_body(self, items):
         """
@@ -261,6 +185,11 @@ class ListFilterBox(urwid.PopUpLauncher):
             pop_up = FilterPopup(columns, self.current_filters)
             urwid.connect_signal(pop_up, "apply", self._on_filter_apply)
             urwid.connect_signal(pop_up, "cancel", lambda button: self.close_pop_up())
+        elif pop_up_type == self.CONFIRMATION_POPUP:
+            message = self._pop_up_params.get("message", "Do you confirm?")
+            pop_up = ConfirmationPopup(message=message)
+            urwid.connect_signal(pop_up, "confirm", self._on_confirmation_confirm)
+            urwid.connect_signal(pop_up, "cancel", self._on_confirmation_cancel)
         else:
             raise NotImplementedError(f"Popup type {pop_up_type} does not exist.")
         return pop_up
@@ -315,22 +244,63 @@ class ListFilterBox(urwid.PopUpLauncher):
         # Refresh the display
         self._refresh_buttons()
 
-    def _help_message(self):
+    def _on_confirmation_confirm(self, popup):
+        """
+        Handle confirmation of the pending action.
+
+        This method is called when the user confirms the action in the ConfirmationPopup.
+        It executes the pending action with the pending items and then closes the popup.
+
+        Args:
+            popup: The ConfirmationPopup instance that emitted the signal
+        """
+        self.close_pop_up()
+        log(self, "Action confirmed")
+
+        # Execute the pending action if it exists
+        if self.pending_action and self.pending_items is not None:
+            self.pending_action(self.pending_items)
+
+        # Clear pending action and items
+        self.pending_action = None
+        self.pending_items = None
+
+    def _on_confirmation_cancel(self, popup):
+        """
+        Handle cancellation of the pending action.
+
+        This method is called when the user cancels the action in the ConfirmationPopup.
+        It simply closes the popup without executing the pending action.
+
+        Args:
+            popup: The ConfirmationPopup instance that emitted the signal
+        """
+        self.close_pop_up()
+        log(self, "Action cancelled")
+
+        # Clear pending action and items without executing
+        self.pending_action = None
+        self.pending_items = None
+
+    def _help_message(self, sep="\n"):
         message = ""
         for key in self.handlers:
             description = self.handlers[key]["description"]
-            message += f"{key}: {description}\n"
-        message += "f: filter columns\n"
+            message += f"{key}: {description}{sep}"
+        message += f"f: filter columns{sep}"
+        message += f"arrows/hjkl: move{sep}"
+        message += f"space/enter: select{sep}"
+        message += f"q: quit{sep}"
         message += "?: help"
         return message
 
     def get_pop_up_parameters(self):
         terminal_width, terminal_height = os.get_terminal_size()
         if self._pop_up_params["pop_up_type"] == self.FILTER_POPUP:
-            overlay_height = 20
+            overlay_height = len(self.handlers) + 10
             overlay_width = 64
         else:
-            overlay_height = 10
+            overlay_height = len(self.handlers) + 8
             overlay_width = 32
 
         left = (terminal_width - overlay_width) // 2
@@ -342,23 +312,6 @@ class ListFilterBox(urwid.PopUpLauncher):
             "overlay_width": overlay_width,
             "overlay_height": overlay_height,
         }
-
-    def handle_key_press(self, button, user_data):
-        """
-        Handle key press events for the action buttons.
-
-        Args:
-            button (urwid.Button): The button that was interacted with.
-            user_data (tuple): A tuple containing the key and the element data.
-
-        This method triggers the corresponding handler callback for the key pressed.
-        """
-        key, elem = user_data
-
-        if key in self.handlers:
-            self.handlers[key]["callback"](elem)
-
-        self.main_loop.widget = self
 
     def keypress(self, size, key):
         """
@@ -403,7 +356,21 @@ class ListFilterBox(urwid.PopUpLauncher):
                 if focus_position >= 2:
                     items_selected = [self.items[focus_position - 2]]
 
-            self.handlers[key.lower()]["callback"](items_selected)
+            handler = self.handlers[key.lower()]
+
+            # Check if confirmation is required
+            if handler.get("confirmation", False):
+                # Store the pending action and items
+                self.pending_action = handler["callback"]
+                self.pending_items = items_selected
+                # Show confirmation popup
+                self.open_pop_up(
+                    pop_up_type=self.CONFIRMATION_POPUP,
+                    message=f"Are you sure you want to {handler['description'].lower()}?",
+                )
+            else:
+                # Execute directly without confirmation
+                handler["callback"](items_selected)
         else:
             return super().keypress(size, key)
 
@@ -431,7 +398,7 @@ class ListFilterBox(urwid.PopUpLauncher):
                 if row_key in self.selected_buttons:
                     self._select_button(False, button, row_data)
 
-    def add_handler(self, key, description, callback):
+    def add_handler(self, key, description, callback, confirmation=False):
         """
         Add a handler for a specific key input.
 
@@ -439,11 +406,17 @@ class ListFilterBox(urwid.PopUpLauncher):
             key (str): The key associated with the action.
             description (str): A description of the action performed by the handler.
             callback (callable): The function to be executed when the key is pressed.
+            confirmation (bool): Ask the user to confirm the action before execution.
 
         This method maps a key to its corresponding action and description, allowing
         for interactive functionality within the ListFilterBox.
         """
-        self.handlers[key] = {"callback": callback, "description": description}
+        self.handlers[key] = {
+            "callback": callback,
+            "description": description,
+            "confirmation": confirmation,
+        }
+        self.footer.set_text(self._help_message(sep=" "))
 
     def toggle_selection(self, button, row_data):
         """
