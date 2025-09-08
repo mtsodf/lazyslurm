@@ -18,7 +18,16 @@ def sinfo():
     :return: A list of dictionaries, each containing information about a particular Slurm partition.
     """
     sinfo_return = local.cmd.sinfo[SINFO_FORMAT]()
-    return parse_sinfo_output(sinfo_return)
+    sinfo_parsed = parse_sinfo_output(sinfo_return)
+    for partition in sinfo_parsed:
+        total = 0
+        for key in partition.keys() - {"PARTITION"}:
+            try:
+                total += int(partition[key])
+            except ValueError:
+                print(f"Value {partition[key]} of {key} cannot be converted to integer")
+        partition["total"] = total
+    return sinfo_parsed
 
 
 def squeue(me=True):
@@ -52,7 +61,6 @@ def parse_sinfo_output(output):
             info[partition] = {"PARTITION": partition, status: nodes}
 
     info = list(info.values())
-    print(info)
     info.sort(key=lambda x: x["PARTITION"])
 
     return info
