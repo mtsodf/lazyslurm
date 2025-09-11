@@ -1,9 +1,9 @@
 from datetime import datetime
 
 import urwid
-from slurm import commands
-from ui.palettes import NORD_PALETTE
-from ui.widgets import ListFilterBox, LogPanel
+from .slurm import commands
+from .ui.palettes import NORD_PALETTE
+from .ui.widgets import ListFilterBox, LogPanel
 
 
 def unhandled(key):
