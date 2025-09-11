@@ -1,13 +1,24 @@
 # LazySlurm
 
+![Project Logo](./imgs/logo.png)
+
 LazySlurm is a terminal-based Slurm management tool built with Python and curses, inspired by LazyGit for Git.
 
 ## Features
 - View and manage jobs
-- Explore nodes and partitions
-- Intuitive terminal interface
+- See partition availability
 
 ## Installation
+Use pip to install the package
+
+## Usage
+To use lazyslurm you only need to run the following command:
+
+```bash
+lazyslurm
+```
+
+## Development
 ```bash
 git clone https://github.com/your-repo/lazyslurm.git
 cd lazyslurm
@@ -16,7 +27,7 @@ pip install -r requirements.txt
 
 ## Usage
 ```bash
-python -m lazyslurm
+python -m lazyslurm.main
 ```
 
 ## Contributing
