@@ -1,6 +1,6 @@
-# LazySlurm
-
-![Project Logo](./imgs/logo.png)
+ <p align="center">
+   <img src="./imgs/logo.png" width="30%" alt="Project Logo">
+ </p>
 
 LazySlurm is a terminal-based Slurm management tool built with Python and curses, inspired by LazyGit for Git.
 
