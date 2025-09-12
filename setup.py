@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="lazyslurm",
-    version="0.1.2",
+    version="0.1.0",
     author="Mateus Figueiredo",
     author_email="mtsodf@gmail.com",
     description="A interface for SLURM job management.",
