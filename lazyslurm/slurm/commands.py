@@ -1,4 +1,20 @@
-from plumbum import local
+from plumbum import local, SshMachine
+import os
+import getpass
+
+
+# Check environment variables for remote configuration
+lazy_remote = os.getenv("LAZYSLURM_REMOTE")
+lazy_user = os.getenv("LAZYSLURM_USER")
+lazy_keyfile = os.getenv("LAZYSLURM_KEYFILE")
+
+# Configure command_executor
+if lazy_remote:
+    command_executor = SshMachine(
+        lazy_remote, user=lazy_user or getpass.getuser(), keyfile=lazy_keyfile
+    )
+else:
+    command_executor = local
 
 # Define the squeue format to include only necessary fields
 SQUEUE_FORMAT = "--format=%.18i %.20P %.20j %.20u %.2t %.10M %.10l %.34R %D %L"
@@ -17,7 +33,7 @@ def sinfo():
 
     :return: A list of dictionaries, each containing information about a particular Slurm partition.
     """
-    sinfo_return = local.cmd.sinfo[SINFO_FORMAT]()
+    sinfo_return = command_executor.cmd.sinfo[SINFO_FORMAT]()
     sinfo_parsed = parse_sinfo_output(sinfo_return)
     for partition in sinfo_parsed:
         total = 0
@@ -38,7 +54,7 @@ def squeue(me=True):
     :return: A list of dictionaries, each containing information about a particular job in the Slurm queue.
     """
     args = "--me" if me else ""
-    squeue_return = local.cmd.squeue[SQUEUE_FORMAT, args]()
+    squeue_return = command_executor.cmd.squeue[SQUEUE_FORMAT, args]()
     return parse_squeue_output(squeue_return)
 
 
@@ -91,7 +107,7 @@ def scancel(job_id):
     :return: True if the job was successfully cancelled, False otherwise.
     """
     try:
-        local.cmd.scancel[job_id]()
+        command_executor.cmd.scancel[job_id]()
         return True
     except Exception as e:
         print(f"Failed to cancel job {job_id}: {e}")
@@ -106,7 +122,7 @@ def sacct(job_id):
     :return: A dictionary containing information about the job.
     """
     try:
-        sacct_return = local.cmd.sacct[
+        sacct_return = command_executor.cmd.sacct[
             "-X", "--jobs", job_id, "--format=JobID,State,Elapsed,ExitCode"
         ]()
         print(sacct_return)
