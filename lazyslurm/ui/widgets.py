@@ -398,6 +398,19 @@ class ListFilterBox(urwid.PopUpLauncher):
                 if row_key in self.selected_buttons:
                     self._select_button(False, button, row_data)
 
+    def update_countdown(self, seconds):
+        """Update the auto-refresh countdown displayed in the footer."""
+        self._countdown_seconds = seconds
+        self._update_footer()
+
+    def _update_footer(self):
+        countdown = getattr(self, "_countdown_seconds", None)
+        base = self._help_message(sep=" ")
+        if countdown is not None:
+            self.footer.set_text(f"{base}  |  Next update in {countdown}s")
+        else:
+            self.footer.set_text(base)
+
     def add_handler(self, key, description, callback, confirmation=False):
         """
         Add a handler for a specific key input.
@@ -416,7 +429,7 @@ class ListFilterBox(urwid.PopUpLauncher):
             "description": description,
             "confirmation": confirmation,
         }
-        self.footer.set_text(self._help_message(sep=" "))
+        self._update_footer()
 
     def toggle_selection(self, button, row_data):
         """

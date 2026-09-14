@@ -11,6 +11,9 @@ def unhandled(key):
         raise urwid.ExitMainLoop()
 
 
+AUTO_REFRESH_INTERVAL = 10  # seconds
+
+
 def main():
     def export(jobs):
         with open("jobs.txt", "w") as o:
@@ -22,6 +25,8 @@ def main():
 
     jobs = commands.squeue()
     list_filter = ListFilterBox(jobs, title="JOBS")
+
+    countdown_state = {"remaining": AUTO_REFRESH_INTERVAL}
 
     def update_partition_panel(loop, partition_text_ui):
         sinfo = commands.sinfo()
@@ -68,7 +73,16 @@ def main():
     list_filter.add_handler("r", "Refresh Jobs", refresh_jobs)
     list_filter.add_handler("c", "Cancel Job", cancel_jobs, confirmation=True)
 
+    def countdown_tick(loop, data):
+        countdown_state["remaining"] -= 1
+        if countdown_state["remaining"] <= 0:
+            refresh_jobs()
+            countdown_state["remaining"] = AUTO_REFRESH_INTERVAL
+        list_filter.update_countdown(countdown_state["remaining"])
+        loop.set_alarm_in(1, countdown_tick, None)
+
     main_loop.set_alarm_in(1, update_partition_panel, partition_text_ui)
+    main_loop.set_alarm_in(1, countdown_tick, None)
 
     main_loop.run()
 
