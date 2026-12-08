@@ -27,13 +27,18 @@ SINFO_FORMAT = "--format=%.20P %.6D %.10t"
 # Function to retrieve Slurm partition information
 
 
-def sinfo():
+def _cluster_args(cluster):
+    return ["--clusters", cluster] if cluster is not None else []
+
+
+def sinfo(cluster=None):
     """
     Retrieve information about Slurm partitions.
 
+    :param cluster: Optional Slurm cluster name.
     :return: A list of dictionaries, each containing information about a particular Slurm partition.
     """
-    sinfo_return = command_executor.cmd.sinfo[SINFO_FORMAT]()
+    sinfo_return = command_executor.cmd.sinfo[SINFO_FORMAT, *_cluster_args(cluster)]()
     sinfo_parsed = parse_sinfo_output(sinfo_return)
     for partition in sinfo_parsed:
         total = 0
@@ -46,20 +51,30 @@ def sinfo():
     return sinfo_parsed
 
 
-def squeue(me=True):
+def squeue(me=True, cluster=None):
     """
     Retrieve the list of jobs currently in the Slurm queue.
 
     :param me: Boolean flag to filter jobs for the current user.
+    :param cluster: Optional Slurm cluster name.
     :return: A list of dictionaries, each containing information about a particular job in the Slurm queue.
     """
     args = "--me" if me else ""
-    squeue_return = command_executor.cmd.squeue[SQUEUE_FORMAT, args]()
+    squeue_return = command_executor.cmd.squeue[
+        SQUEUE_FORMAT, args, *_cluster_args(cluster)
+    ]()
     return parse_squeue_output(squeue_return)
 
 
-def parse_sinfo_output(output):
+def _output_lines(output):
     lines = output.splitlines()
+    if lines and lines[0].lstrip().startswith("CLUSTER:"):
+        return lines[1:]
+    return lines
+
+
+def parse_sinfo_output(output):
+    lines = _output_lines(output)
 
     info = {}
     for line in lines[1:]:
@@ -89,7 +104,7 @@ def parse_squeue_output(output):
     :param output: The raw output from the squeue command.
     :return: A list of dictionaries, each containing information about a particular job in the Slurm queue.
     """
-    lines = output.splitlines()
+    lines = _output_lines(output)
     headers = lines[0].split()
     jobs = []
     for line in lines[1:]:
@@ -99,31 +114,35 @@ def parse_squeue_output(output):
     return jobs
 
 
-def scancel(job_id):
+def scancel(job_id, cluster=None, on_error=print):
     """
     Cancel a job using its job ID.
 
     :param job_id: The ID of the job to cancel.
+    :param cluster: Optional Slurm cluster name.
+    :param on_error: Callback receiving the error message on failure.
     :return: True if the job was successfully cancelled, False otherwise.
     """
     try:
-        command_executor.cmd.scancel[job_id]()
+        command_executor.cmd.scancel[job_id, *_cluster_args(cluster)]()
         return True
     except Exception as e:
-        print(f"Failed to cancel job {job_id}: {e}")
+        on_error(f"Failed to cancel job {job_id}: {e}")
         return False
 
 
-def sacct(job_id):
+def sacct(job_id, cluster=None):
     """
     Retrieve information about a specific job using its job ID.
 
     :param job_id: The ID of the job to retrieve information for.
+    :param cluster: Optional Slurm cluster name.
     :return: A dictionary containing information about the job.
     """
     try:
         sacct_return = command_executor.cmd.sacct[
-            "-X", "--jobs", job_id, "--format=JobID,State,Elapsed,ExitCode"
+            "-X", "--jobs", job_id, "--format=JobID,State,Elapsed,ExitCode",
+            *_cluster_args(cluster)
         ]()
         print(sacct_return)
         return parse_sacct_output(sacct_return)

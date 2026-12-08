@@ -12,12 +12,20 @@ LazySlurm is a terminal-based Slurm management tool built with Python and curses
 git clone https://github.com/your-repo/lazyslurm.git
 cd lazyslurm
 pip install -r requirements.txt
+pip install --no-deps .
 ```
 
 ## Usage
 ```bash
-python -m lazyslurm
+lazyslurm
+lazyslurm --cluster reservatorio
+lazyslurm -M reservatorio
 ```
+
+Without `--cluster`, Slurm uses its normal default cluster. The option selects a
+single cluster for job and partition queries and job cancellation. Cluster
+selection is independent of SSH execution configured with `LAZYSLURM_REMOTE`,
+`LAZYSLURM_USER`, and `LAZYSLURM_KEYFILE`.
 
 ## Contributing
 Contributions are welcome! Please fork this repository and submit a pull request.
