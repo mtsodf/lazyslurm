@@ -15,6 +15,112 @@ def log(widget, message):
     urwid.emit_signal(widget, "log", message)
 
 
+class PartitionBarChart(urwid.WidgetWrap):
+    """Displays a horizontal stacked bar chart for each Slurm partition."""
+
+    BAR_ALLOC = "bar_alloc"
+    BAR_IDLE = "bar_idle"
+    BAR_OTHER = "bar_other"
+
+    def __init__(self):
+        self._pile = urwid.Pile([urwid.Text("")])
+        self._last_update = ""
+        super().__init__(urwid.LineBox(urwid.Filler(self._pile, valign="top"), title="Partitions"))
+
+    def update(self, sinfo):
+        rows = []
+        sinfo_sorted = sorted(sinfo, key=lambda x: x.get("total", 0), reverse=True)
+
+        for partition in sinfo_sorted:
+            name = partition["PARTITION"][:12]
+            alloc = int(partition.get("alloc", 0) or 0)
+            idle = int(partition.get("idle", 0) or 0)
+            total = int(partition.get("total", 0) or 0)
+            other = max(0, total - alloc - idle)
+
+            label = f"{name:<12}"
+            counts = f" {alloc:>3}A {idle:>3}I {total:>3}T"
+            rows.append(urwid.Text(("body", f"{label}{counts}")))
+
+            if total > 0:
+                bar_widget = self._build_bar(alloc, idle, other, total)
+                rows.append(bar_widget)
+            else:
+                rows.append(urwid.Text(""))
+
+        now = datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+        rows.append(urwid.Divider("─"))
+        rows.append(urwid.Text([("bar_alloc", "█"), " Alloc  ", ("bar_idle", "█"), " Idle  ", ("bar_other", "█"), " Other"]))
+        rows.append(urwid.Text(f"Last update: {now}"))
+
+        self._pile.contents = [(w, ("pack", None)) for w in rows]
+        if self._pile.contents:
+            self._pile.focus_position = 0
+
+    def _build_bar(self, alloc, idle, other, total):
+        # Bar fills available width at render time via canvas
+        return _PartitionBar(alloc, idle, other, total)
+
+
+class _PartitionBar(urwid.Widget):
+    """A single horizontal stacked bar rendered to fill available width."""
+
+    _sizing = frozenset(["box", "flow"])
+
+    def __init__(self, alloc, idle, other, total):
+        self.alloc = alloc
+        self.idle = idle
+        self.other = other
+        self.total = total
+        super().__init__()
+
+    def rows(self, size, focus=False):
+        return 1
+
+    def render(self, size, focus=False):
+        if isinstance(size, tuple):
+            width = size[0]
+        else:
+            width = size
+
+        bar_width = width - 2  # small margin
+        if bar_width < 1 or self.total == 0:
+            text = b" " * width
+            return urwid.TextCanvas([text], maxcol=width)
+
+        alloc_w = round(bar_width * self.alloc / self.total)
+        idle_w = round(bar_width * self.idle / self.total)
+        other_w = round(bar_width * self.other / self.total)
+
+        # Adjust rounding so sum == bar_width
+        used = alloc_w + idle_w + other_w
+        diff = bar_width - used
+        if diff > 0:
+            idle_w += diff
+        elif diff < 0:
+            for attr in ["idle_w", "alloc_w", "other_w"]:
+                val = locals()[attr]
+                if val > 0:
+                    locals()[attr]  # just a read; adjust below
+            idle_w = max(0, idle_w + diff)
+
+        segments = []
+        if alloc_w > 0:
+            segments.append(("bar_alloc", "█" * alloc_w))
+        if idle_w > 0:
+            segments.append(("bar_idle", "█" * idle_w))
+        if other_w > 0:
+            segments.append(("bar_other", "█" * other_w))
+
+        padding = bar_width - alloc_w - idle_w - other_w
+        if padding > 0:
+            segments.append(("body", " " * padding))
+
+        text = urwid.Text(segments)
+        canvas = text.render((width,))
+        return canvas
+
+
 class LogPanel(urwid.LineBox):
     def __init__(self):
         self.text_ui = urwid.Text("")

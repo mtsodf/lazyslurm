@@ -1,9 +1,7 @@
-from datetime import datetime
-
 import urwid
 from slurm import commands
 from ui.palettes import NORD_PALETTE
-from ui.widgets import ListFilterBox, LogPanel
+from ui.widgets import ListFilterBox, LogPanel, PartitionBarChart
 
 
 def unhandled(key):
@@ -28,24 +26,18 @@ def main():
 
     countdown_state = {"remaining": AUTO_REFRESH_INTERVAL}
 
-    def update_partition_panel(loop, partition_text_ui):
+    def update_partition_panel(loop, partition_chart):
         sinfo = commands.sinfo()
-        sinfo_str = ""
         sinfo.sort(key=lambda x: x["total"], reverse=True)
-        for partition in sinfo:
-            sinfo_str += f"{partition['PARTITION'][:10]:10s} Alloc: {partition.get('alloc', '-'):>3} Idle: {partition.get('idle', 0):>3} Total:{partition.get('total', 0):>3}\n"
-
-        sinfo_str += f"Last Update: {datetime.now().strftime('%Y/%m/%d %H:%M:%S')}"
-        partition_text_ui.set_text(sinfo_str)
-        loop.set_alarm_in(5, update_partition_panel, partition_text_ui)
+        partition_chart.update(sinfo)
+        loop.set_alarm_in(5, update_partition_panel, partition_chart)
 
     log_panel = LogPanel()
-    partition_text_ui = urwid.Text("")
-    partition_panel = urwid.LineBox(urwid.Filler(partition_text_ui), title="Partitions")
+    partition_chart = PartitionBarChart()
     columns = urwid.Columns(
         [
             ("weight", 2, log_panel),
-            ("weight", 1, partition_panel),
+            ("weight", 1, partition_chart),
         ]
     )
 
@@ -81,7 +73,7 @@ def main():
         list_filter.update_countdown(countdown_state["remaining"])
         loop.set_alarm_in(1, countdown_tick, None)
 
-    main_loop.set_alarm_in(1, update_partition_panel, partition_text_ui)
+    main_loop.set_alarm_in(1, update_partition_panel, partition_chart)
     main_loop.set_alarm_in(1, countdown_tick, None)
 
     main_loop.run()
